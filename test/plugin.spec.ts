@@ -1,11 +1,13 @@
 import { formatHTML } from 'diffable-html-snapshot'
-import { Schema } from 'prosemirror-model'
-import { EditorState } from 'prosemirror-state'
-import { EditorView } from 'prosemirror-view'
+import { Schema, type Node as ProseMirrorNode } from 'prosemirror-model'
+import { EditorState, type Transaction } from 'prosemirror-state'
+import { Decoration, EditorView } from 'prosemirror-view'
 import { describe, expect, it } from 'vitest'
 
 import { schema } from '../playground/schema'
+import { withLineNumbers } from '../src/line-number'
 import { createHighlightPlugin } from '../src/plugin'
+import type { Parser } from '../src/types'
 
 import { setupNodes } from './helpers'
 
@@ -703,5 +705,166 @@ describe('createHighlightPlugin', () => {
       </div>
       "
     `)
+  })
+})
+
+const wordParser: Parser = ({ content, language, pos, size }) => {
+  const decorations = [
+    Decoration.node(pos, pos + size, { class: `lang-${language ?? ''}` }),
+  ]
+  for (const match of content.matchAll(/\w+/g)) {
+    const from = pos + 1 + match.index
+    decorations.push(
+      Decoration.inline(from, from + match[0].length, {
+        class: `${language ?? ''}-${match[0]}`,
+      }),
+    )
+  }
+  return decorations
+}
+
+const wordPlugin = createHighlightPlugin({
+  parser: withLineNumbers(wordParser),
+})
+const randomNodes = setupNodes(schema)
+
+function describeDecorations(state: EditorState): string[] {
+  const set = wordPlugin.getState(state)!.decorations
+  return set
+    .find()
+    .map((d) => {
+      const spec = d as unknown as { type: { attrs?: { class: string } } }
+      return `${d.from}-${d.to} ${spec.type.attrs?.class ?? 'widget'}`
+    })
+    .sort()
+}
+
+function createRandom(seed: number) {
+  let value = seed
+  return (max: number) => {
+    value = (value * 1664525 + 1013904223) % 4294967296
+    return Math.floor((value / 4294967296) * max)
+  }
+}
+
+const WORDS = ['let a', 'b = 1', '\n', 'x', ' ', 'foo(bar)\nbaz']
+const LANGUAGES = ['js', 'py', '']
+
+function randomBlock(random: (max: number) => number): ProseMirrorNode {
+  const text = WORDS[random(WORDS.length)]
+  return random(2) === 0
+    ? randomNodes.codeBlock(LANGUAGES[random(LANGUAGES.length)], text)
+    : randomNodes.paragraph(text.includes('\n') ? [] : [randomNodes.text(text)])
+}
+
+function blockPositions(doc: ProseMirrorNode): number[] {
+  const positions: number[] = []
+  doc.descendants((node, pos) => {
+    if (node.isTextblock) positions.push(pos)
+  })
+  return positions
+}
+
+function randomStep(tr: Transaction, random: (max: number) => number): void {
+  const doc = tr.doc
+  const positions = blockPositions(doc)
+  const pos = positions[random(positions.length)]
+  const node = doc.nodeAt(pos)!
+  const inside = pos + 1 + random(node.content.size + 1)
+  try {
+    switch (random(11)) {
+      case 0:
+      case 1:
+        tr.insertText(
+          WORDS[random(WORDS.length)].replace(
+            '\n',
+            node.type.spec.code ? '\n' : ' ',
+          ),
+          inside,
+        )
+        break
+      case 2: {
+        const to = pos + 1 + random(node.content.size + 1)
+        tr.delete(Math.min(inside, to), Math.max(inside, to))
+        break
+      }
+      case 3:
+        tr.split(inside)
+        break
+      case 4:
+        if (pos > 0) tr.join(pos)
+        break
+      case 5:
+        tr.setBlockType(
+          pos,
+          pos + node.nodeSize,
+          random(2) === 0 ? schema.nodes.code_block : schema.nodes.paragraph,
+          { language: LANGUAGES[random(3)] },
+        )
+        break
+      case 6:
+        if (node.type === schema.nodes.code_block)
+          tr.setNodeAttribute(pos, 'language', LANGUAGES[random(3)])
+        break
+      case 7: {
+        const $from = doc.resolve(pos + 1)
+        const other = positions[random(positions.length)]
+        const range = $from.blockRange(doc.resolve(Math.max(pos, other) + 1))
+        if (range) tr.wrap(range, [{ type: schema.nodes.blockquote }])
+        break
+      }
+      case 8: {
+        const range = doc.resolve(pos + 1).blockRange()
+        if (range && range.depth > 0) tr.lift(range, range.depth - 1)
+        break
+      }
+      case 9:
+        // Insert the same node object before itself, or a new block.
+        tr.insert(
+          doc.resolve(pos).depth === 0 ? pos : 0,
+          random(2) === 0 ? node : randomBlock(random),
+        )
+        break
+      case 10: {
+        // Move a top-level block: delete it, then insert the same node object.
+        const index = random(doc.childCount)
+        let from = 0
+        for (let i = 0; i < index; i++) from += doc.child(i).nodeSize
+        const child = doc.child(index)
+        if (doc.childCount > 1) {
+          tr.delete(from, from + child.nodeSize)
+          tr.insert(random(2) === 0 ? 0 : tr.doc.content.size, child)
+        }
+        break
+      }
+    }
+  } catch {
+    // An invalid random step is skipped.
+  }
+}
+
+describe('incremental highlight', () => {
+  it('matches a full highlight after random transactions', () => {
+    for (let seed = 1; seed <= 2000; seed++) {
+      const random = createRandom(seed)
+      const doc = randomNodes.doc(
+        Array.from({ length: 1 + random(6) }, () => randomBlock(random)),
+      )
+      let state = EditorState.create({ doc, plugins: [wordPlugin] })
+      for (let round = 0; round < 40; round++) {
+        const tr = state.tr
+        const steps = 1 + random(3)
+        for (let i = 0; i < steps; i++) randomStep(tr, random)
+        state = state.apply(tr)
+        const fresh = EditorState.create({
+          doc: state.doc,
+          plugins: [wordPlugin],
+        })
+        expect(
+          describeDecorations(state),
+          `seed ${seed} round ${round}`,
+        ).toEqual(describeDecorations(fresh))
+      }
+    }
   })
 })

@@ -1,18 +1,23 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
-import { Plugin, PluginKey } from 'prosemirror-state'
+import { Plugin, PluginKey, type Transaction } from 'prosemirror-state'
 import { type Decoration, DecorationSet } from 'prosemirror-view'
 
-import { DecorationCache } from './cache'
 import type { LanguageExtractor, Parser } from './types'
 
 /**
  * Describes the current state of the highlightPlugin
  */
 export interface HighlightPluginState {
-  cache: DecorationCache
-  decorations: DecorationSet | undefined
-  promises: Promise<void>[]
+  decorations: DecorationSet
+
+  /**
+   * The parser promise of each code block that waits for its highlighter,
+   * keyed by the position of the code block.
+   */
+  pending: Map<number, Promise<void>>
 }
+
+type Blocks = Map<number, ProseMirrorNode>
 
 /**
  * Creates a plugin that highlights the contents of all nodes (via Decorations)
@@ -44,39 +49,142 @@ export function createHighlightPlugin({
 }): Plugin<HighlightPluginState> {
   const key = new PluginKey<HighlightPluginState>('prosemirror-highlight')
 
+  const isCodeBlock = (node: ProseMirrorNode): boolean => {
+    return node.type.inlineContent && nodeTypes.includes(node.type.name)
+  }
+
+  /**
+   * Replaces the decorations inside every given textblock with the parser
+   * output of the code blocks that it holds.
+   *
+   * With `rebuild`, it builds a new decoration set from the decorations
+   * outside the textblocks. Otherwise it updates the given set in place.
+   */
+  const highlight = (
+    doc: ProseMirrorNode,
+    textblocks: Blocks,
+    decorations: DecorationSet,
+    rebuild: boolean,
+  ): HighlightPluginState => {
+    const pending = new Map<number, Promise<void>>()
+    let flat: Decoration[] | undefined = rebuild
+      ? decorations.find()
+      : undefined
+
+    for (const [pos, textblock] of textblocks) {
+      const end = pos + textblock.nodeSize
+      // A decoration of a split code block can reach into the next textblock.
+      const isInside = (decoration: Decoration) => {
+        return decoration.from < end && decoration.to > pos
+      }
+      if (!flat) {
+        const stale = decorations.find(pos, end).filter(isInside)
+        if (stale.length > 0) {
+          decorations = decorations.remove(stale)
+          // Mapping can leave a decoration that reaches out of its node, and
+          // `remove` does not find it. Build a new set in that case.
+          if (decorations.find(pos, end).some(isInside)) {
+            flat = decorations.find()
+          }
+        }
+      }
+      if (flat) {
+        flat = flat.filter((decoration) => !isInside(decoration))
+      }
+      for (const [blockPos, node] of collectCodeBlocks(textblock, pos)) {
+        try {
+          const parsed = parser({
+            content: node.textContent,
+            language: languageExtractor(node) || undefined,
+            pos: blockPos,
+            size: node.nodeSize,
+          })
+          if (Array.isArray(parsed)) {
+            if (flat) {
+              flat.push(...parsed)
+            } else if (parsed.length > 0) {
+              decorations = decorations.add(doc, parsed)
+            }
+          } else if (parsed instanceof Promise) {
+            pending.set(blockPos, parsed)
+          } else {
+            console.error(
+              `[prosemirror-highlight] Invalid parser result:`,
+              parsed,
+            )
+          }
+        } catch (error) {
+          console.error(
+            `[prosemirror-highlight] Error parsing code blocks:`,
+            error,
+          )
+        }
+      }
+    }
+    if (flat) {
+      decorations = DecorationSet.create(doc, flat)
+    }
+    return { decorations, pending }
+  }
+
+  const collectCodeBlocks = (
+    node: ProseMirrorNode,
+    pos: number,
+  ): Array<[pos: number, node: ProseMirrorNode]> => {
+    if (isCodeBlock(node)) {
+      return [[pos, node]]
+    }
+    const blocks: Array<[pos: number, node: ProseMirrorNode]> = []
+    node.descendants((child, childPos) => {
+      if (isCodeBlock(child)) {
+        blocks.push([pos + 1 + childPos, child])
+        return false
+      }
+    })
+    return blocks
+  }
+
   return new Plugin<HighlightPluginState>({
     key,
     state: {
       init(_, instance) {
-        const cache = new DecorationCache()
-        const [decorations, promises] = calculateDecoration(
-          instance.doc,
-          parser,
-          nodeTypes,
-          languageExtractor,
-          cache,
-        )
-
-        return { cache, decorations, promises }
+        const textblocks: Blocks = new Map()
+        instance.doc.descendants((node, pos) => {
+          if (node.type.inlineContent) {
+            textblocks.set(pos, node)
+            return false
+          }
+        })
+        return highlight(instance.doc, textblocks, DecorationSet.empty, true)
       },
       apply: (tr, data) => {
-        const cache = data.cache.invalidate(tr)
         const refresh = !!tr.getMeta('prosemirror-highlight-refresh')
-
         if (!tr.docChanged && !refresh) {
-          const decorations = data.decorations?.map(tr.mapping, tr.doc)
-          const promises = data.promises
-          return { cache, decorations, promises }
+          return data
         }
 
-        const [decorations, promises] = calculateDecoration(
+        // A code block that waits for its highlighter is parsed again on
+        // each change, so that it gets its decorations once the parser is ready.
+        const { textblocks, moved } = collectChangedTextblocks(tr)
+        for (const oldPos of data.pending.keys()) {
+          const $pos = tr.doc.resolve(tr.mapping.map(oldPos, 1))
+          const textblock = $pos.parent.type.inlineContent
+            ? $pos.parent
+            : $pos.nodeAfter
+          if (textblock?.type.inlineContent) {
+            textblocks.set(
+              textblock === $pos.parent ? $pos.before() : $pos.pos,
+              textblock,
+            )
+          }
+        }
+
+        return highlight(
           tr.doc,
-          parser,
-          nodeTypes,
-          languageExtractor,
-          cache,
+          textblocks,
+          data.decorations.map(tr.mapping, tr.doc),
+          moved,
         )
-        return { cache, decorations, promises }
       },
     },
     view: (view) => {
@@ -94,7 +202,7 @@ export function createHighlightPlugin({
       const check = () => {
         const state = key.getState(view.state)
 
-        for (const promise of state?.promises ?? []) {
+        for (const promise of state?.pending.values() ?? []) {
           promises.add(promise)
           promise
             .then(() => {
@@ -127,71 +235,56 @@ export function createHighlightPlugin({
   })
 }
 
-function calculateDecoration(
-  doc: ProseMirrorNode,
-  parser: Parser,
-  nodeTypes: string[],
-  languageExtractor: LanguageExtractor,
-  cache: DecorationCache,
-): [DecorationSet | undefined, Promise<void>[]] {
-  const allDecorations: Decoration[][] = []
-  const promises: Promise<void>[] = []
-  const nodes = collectCodeBlocks(doc, nodeTypes)
-
-  try {
-    for (const [node, pos] of nodes) {
-      const language = languageExtractor(node)
-      const cached = cache.get(pos)
-
-      if (cached) {
-        const [_, decorations] = cached
-        if (decorations.length > 0) {
-          allDecorations.push(decorations)
-        }
-      } else {
-        const parsed = parser({
-          content: node.textContent,
-          language: language || undefined,
-          pos,
-          size: node.nodeSize,
-        })
-        if (parsed && Array.isArray(parsed)) {
-          cache.set(pos, node, parsed)
-          if (parsed.length > 0) {
-            allDecorations.push(parsed)
-          }
-        } else if (parsed instanceof Promise) {
-          cache.remove(pos)
-          promises.push(parsed)
-        } else {
-          console.error(
-            `[prosemirror-highlight] Invalid parser result:`,
-            parsed,
-          )
-        }
+/**
+ * Returns the textblocks of the new document that the transaction changed.
+ * `moved` is true when a step moved content (a wrap or a lift).
+ */
+function collectChangedTextblocks(tr: Transaction): {
+  textblocks: Blocks
+  moved: boolean
+} {
+  const textblocks: Blocks = new Map()
+  let moved = false
+  const collect = (from: number, to: number) => {
+    // Mapping drops a node decoration when the content right before its node
+    // is deleted, so the range also covers a node that starts at its end.
+    const end = Math.min(to + 1, tr.doc.content.size)
+    tr.doc.nodesBetween(from, end, (node, pos) => {
+      if (node.type.inlineContent) {
+        textblocks.set(pos, node)
+        return false
       }
-    }
-  } catch (error) {
-    console.error(`[prosemirror-highlight] Error parsing code blocks:`, error)
+    })
   }
 
-  const decorationSet =
-    allDecorations.length > 0
-      ? DecorationSet.create(doc, allDecorations.flat())
-      : undefined
-  return [decorationSet, promises]
-}
-
-function collectCodeBlocks(
-  doc: ProseMirrorNode,
-  nodeTypes: string[],
-): Array<[node: ProseMirrorNode, pos: number]> {
-  const nodes: Array<[node: ProseMirrorNode, pos: number]> = []
-  doc.descendants((node, pos) => {
-    if (node.type.inlineContent && nodeTypes.includes(node.type.name)) {
-      nodes.push([node, pos])
-      return false
+  for (const [index, map] of tr.mapping.maps.entries()) {
+    const rest = tr.mapping.slice(index + 1)
+    // A step that moves content has one range on each side of that content.
+    // Mapping drops node decorations in between and leaves a decoration set
+    // that `remove` cannot update, so the whole span of the step counts as
+    // changed and the caller builds a new set.
+    let from = Infinity
+    let to = -Infinity
+    let ranges = 0
+    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+      from = Math.min(from, newStart)
+      to = Math.max(to, newEnd)
+      ranges++
+    })
+    moved ||= ranges > 1
+    if (ranges > 0) {
+      collect(rest.map(from, -1), rest.map(to, 1))
+      continue
     }
-  })
-  return nodes
+    // A step without a position map (an attribute step) keeps every position,
+    // so a document diff finds the range that it changed.
+    const before = tr.docs[index]
+    const after = tr.docs[index + 1] ?? tr.doc
+    const start = before.content.findDiffStart(after.content)
+    const end = before.content.findDiffEnd(after.content)
+    if (start != null && end) {
+      collect(rest.map(start, -1), rest.map(Math.max(start, end.b), 1))
+    }
+  }
+  return { textblocks, moved }
 }
