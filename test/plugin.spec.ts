@@ -1177,4 +1177,259 @@ describe('document changes', () => {
       "
     `)
   })
+
+  it('can edit two code blocks in reverse order', () => {
+    const { view, parsed, html } = setup(
+      nodes.doc([nodes.codeBlock('js', 'a 1'), nodes.codeBlock('py', 'b 2')]),
+    )
+
+    view.dispatch(view.state.tr.insertText('3 ', 6).insertText('4 ', 1))
+
+    expect(parsed()).toEqual(['4 a 1', '3 b 2'])
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          <span class="number">
+            4
+          </span>
+          a
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      <pre
+        class="highlighted-py"
+        data-language="py"
+      >
+        <code>
+          <span class="number">
+            3
+          </span>
+          b
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can edit a code block and insert a block before it', () => {
+    const { view, parsed, html } = setup(
+      nodes.doc([nodes.codeBlock('js', 'a 1'), nodes.codeBlock('py', 'b 2')]),
+    )
+
+    const tr = view.state.tr.insertText('3 ', 6)
+    view.dispatch(tr.insert(0, nodes.paragraph([nodes.text('p 0')])))
+
+    expect(parsed()).toEqual(['3 b 2'])
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <p>
+        p 0
+      </p>
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          a
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      <pre
+        class="highlighted-py"
+        data-language="py"
+      >
+        <code>
+          <span class="number">
+            3
+          </span>
+          b
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can split a code block and insert a paragraph in between', () => {
+    const { view, html } = setup(nodes.doc([nodes.codeBlock('js', '12')]))
+
+    const tr = view.state.tr.split(2)
+    view.dispatch(tr.insert(3, nodes.paragraph([nodes.text('p 0')])))
+
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      <p>
+        p 0
+      </p>
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can wrap code blocks with widgets and insert text', () => {
+    const parser: Parser = ({ pos, size }) => [
+      Decoration.node(pos, pos + size, { class: 'highlighted' }),
+      Decoration.widget(pos + 1, () => document.createElement('i')),
+    ]
+    const doc = nodes.doc([
+      nodes.paragraph([nodes.text('p 0')]),
+      nodes.codeBlock('js', ''),
+      nodes.codeBlock('py', 'b 2'),
+    ])
+    const state = EditorState.create({
+      doc,
+      plugins: [createHighlightPlugin({ parser })],
+    })
+    const view = new EditorView(document.createElement('div'), { state })
+
+    const range = view.state.doc
+      .resolve(1)
+      .blockRange(view.state.doc.resolve(8))
+    const tr = view.state.tr.wrap(range!, [{ type: schema.nodes.blockquote }])
+    view.dispatch(tr.insertText('a 1', 7))
+
+    expect(formatHTML(view.dom.innerHTML)).toMatchInlineSnapshot(`
+      "
+      <blockquote>
+        <p>
+          p 0
+        </p>
+        <pre
+          class="highlighted"
+          data-language="js"
+        >
+          <code>
+            <i
+              class="ProseMirror-widget"
+              contenteditable="false"
+            >
+            </i>
+            a 1
+          </code>
+        </pre>
+        <pre
+          class="highlighted"
+          data-language="py"
+        >
+          <code>
+            <i
+              class="ProseMirror-widget"
+              contenteditable="false"
+            >
+            </i>
+            b 2
+          </code>
+        </pre>
+      </blockquote>
+      "
+    `)
+  })
+
+  it('parses every code block when a transaction has many steps', () => {
+    const { view, parsed } = setup(
+      nodes.doc([nodes.codeBlock('js', 'a'), nodes.codeBlock('py', 'b')]),
+    )
+
+    const tr = view.state.tr
+    for (let i = 0; i < 101; i++) {
+      tr.insertText('1', 1)
+    }
+    view.dispatch(tr)
+
+    expect(parsed()).toEqual(['1'.repeat(101) + 'a', 'b'])
+  })
+
+  it('parses a pending code block again when another block changes', () => {
+    let ready = false
+    const loading = new Promise<void>(() => {})
+    const parser: Parser = ({ pos, size }) => {
+      return ready
+        ? [Decoration.node(pos, pos + size, { class: 'highlighted' })]
+        : loading
+    }
+    const doc = nodes.doc([
+      nodes.paragraph([nodes.text('p 0')]),
+      nodes.codeBlock('js', 'a 1'),
+    ])
+    const state = EditorState.create({
+      doc,
+      plugins: [createHighlightPlugin({ parser })],
+    })
+    const view = new EditorView(document.createElement('div'), { state })
+
+    ready = true
+    view.dispatch(view.state.tr.insertText('new ', 1))
+
+    expect(formatHTML(view.dom.innerHTML)).toMatchInlineSnapshot(`
+      "
+      <p>
+        new p 0
+      </p>
+      <pre
+        class="highlighted"
+        data-language="js"
+      >
+        <code>
+          a 1
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('refreshes once when a parser promise resolves', async () => {
+    let ready = false
+    let resolveLoading: () => void = () => {}
+    const loading = new Promise<void>((resolve) => {
+      resolveLoading = resolve
+    })
+    const parser: Parser = () => (ready ? [] : loading)
+    const doc = nodes.doc([nodes.codeBlock('js', 'a 1')])
+    const state = EditorState.create({
+      doc,
+      plugins: [createHighlightPlugin({ parser })],
+    })
+    const view = new EditorView(document.createElement('div'), { state })
+    const dispatch = vi.spyOn(view, 'dispatch')
+
+    view.dispatch(view.state.tr.insertText('b', 1))
+    view.dispatch(view.state.tr.insertText('c', 1))
+    ready = true
+    resolveLoading()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+    expect(dispatch).toHaveBeenCalledTimes(3)
+  })
 })

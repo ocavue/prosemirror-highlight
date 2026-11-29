@@ -137,7 +137,7 @@ export function createHighlightPlugin({
         kept.push(decoration)
       }
       decorations = DecorationSet.create(doc, kept)
-    } else if (parsed.length > 0) {
+    } else {
       decorations = decorations.add(doc, parsed)
     }
     return { decorations, pending }
@@ -186,9 +186,9 @@ export function createHighlightPlugin({
           return highlightAll(tr.doc)
         }
 
+        const { textblocks, moved } = collectChangedTextblocks(tr)
         // A code block that waits for its highlighter is parsed again on
         // each change, so that it gets its decorations once the parser is ready.
-        const { textblocks, moved } = collectChangedTextblocks(tr)
         for (const oldPos of data.pending.keys()) {
           const $pos = tr.doc.resolve(tr.mapping.map(oldPos, 1))
           const textblock = $pos.parent.type.inlineContent
@@ -288,9 +288,8 @@ function collectChangedTextblocks(tr: Transaction): {
   for (const [index, map] of tr.mapping.maps.entries()) {
     const rest = tr.mapping.slice(index + 1)
     // A step that moves content has one range on each side of that content.
-    // Mapping drops node decorations in between and leaves a decoration set
-    // that `remove` cannot update, so the whole span of the step counts as
-    // changed and the caller builds a new set.
+    // Mapping drops node decorations in between, so the whole span of the
+    // step counts as changed and the caller builds a new set.
     let from = Infinity
     let to = -Infinity
     let ranges = 0
