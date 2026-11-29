@@ -28,6 +28,10 @@ export interface ParserOptions {
  * array of ProseMirror decorations. If the underlying syntax highlighter is
  * still loading, you can return a promise that will be resolved when the
  * highlighter is ready.
+ *
+ * Every decoration must lie inside the node: a node decoration covers the
+ * node from `pos` to `pos + size`, and any other decoration starts after
+ * `pos` and ends before `pos + size`.
  */
 export type Parser = (options: ParserOptions) => Decoration[] | Promise<void>
 

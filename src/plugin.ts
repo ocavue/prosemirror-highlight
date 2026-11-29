@@ -21,7 +21,7 @@ export interface HighlightPluginState {
 type Blocks = Map<number, ProseMirrorNode>
 
 // A transaction with more steps than this highlights the whole document again.
-const MAX_INCREMENTAL_STEPS = 16
+const MAX_INCREMENTAL_STEPS = 100
 
 /**
  * Creates a plugin that highlights the contents of all nodes (via Decorations)
