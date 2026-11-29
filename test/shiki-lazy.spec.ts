@@ -161,10 +161,27 @@ describe('shikiLazyPlugin', () => {
         </pre>
         <pre
           data-language="javascript"
-          style
+          style="--prosemirror-highlight: #adbac7; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #22272e; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
         >
           <code>
-            3+3
+            <span
+              class="shiki"
+              style="color: rgb(108, 182, 255); --shiki-light: #005CC5; --shiki-dark: #79B8FF;"
+            >
+              3
+            </span>
+            <span
+              class="shiki"
+              style="color: rgb(244, 112, 103); --shiki-light: #D73A49; --shiki-dark: #F97583;"
+            >
+              +
+            </span>
+            <span
+              class="shiki"
+              style="color: rgb(108, 182, 255); --shiki-light: #005CC5; --shiki-dark: #79B8FF;"
+            >
+              3
+            </span>
           </code>
         </pre>
       </div>
