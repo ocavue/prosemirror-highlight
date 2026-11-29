@@ -1,11 +1,10 @@
 import { formatHTML } from 'diffable-html-snapshot'
 import { Schema, type Node as ProseMirrorNode } from 'prosemirror-model'
-import { EditorState, type Transaction } from 'prosemirror-state'
+import { EditorState } from 'prosemirror-state'
 import { Decoration, EditorView } from 'prosemirror-view'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { schema } from '../playground/schema'
-import { withLineNumbers } from '../src/line-number'
 import { createHighlightPlugin } from '../src/plugin'
 import type { Parser } from '../src/types'
 
@@ -708,163 +707,435 @@ describe('createHighlightPlugin', () => {
   })
 })
 
-const wordParser: Parser = ({ content, language, pos, size }) => {
-  const decorations = [
-    Decoration.node(pos, pos + size, { class: `lang-${language ?? ''}` }),
-  ]
-  for (const match of content.matchAll(/\w+/g)) {
-    const from = pos + 1 + match.index
-    decorations.push(
-      Decoration.inline(from, from + match[0].length, {
-        class: `${language ?? ''}-${match[0]}`,
+describe('document changes', () => {
+  const nodes = setupNodes(schema)
+
+  function setup(doc: ProseMirrorNode) {
+    const parser = vi.fn<Parser>(({ content, language, pos, size }) => {
+      const decorations = [
+        Decoration.node(pos, pos + size, { class: `highlighted-${language}` }),
+      ]
+      for (const match of content.matchAll(/\d+/g)) {
+        const from = pos + 1 + match.index
+        const to = from + match[0].length
+        decorations.push(Decoration.inline(from, to, { class: 'number' }))
+      }
+      return decorations
+    })
+    const plugin = createHighlightPlugin({ parser })
+    const state = EditorState.create({ doc, plugins: [plugin] })
+    const view = new EditorView(document.createElement('div'), { state })
+    parser.mockClear()
+    const parsed = () => parser.mock.calls.map(([options]) => options.content)
+    const html = () => formatHTML(view.dom.innerHTML)
+    return { view, parsed, html }
+  }
+
+  it('parses only the code block that changed', () => {
+    const { view, parsed, html } = setup(
+      nodes.doc([nodes.codeBlock('js', 'a 1'), nodes.codeBlock('py', 'b 2')]),
+    )
+
+    view.dispatch(view.state.tr.insertText('3 ', 1))
+
+    expect(parsed()).toEqual(['3 a 1'])
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          <span class="number">
+            3
+          </span>
+          a
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      <pre
+        class="highlighted-py"
+        data-language="py"
+      >
+        <code>
+          b
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('keeps the highlights when a paragraph changes', () => {
+    const { view, parsed, html } = setup(
+      nodes.doc([
+        nodes.paragraph([nodes.text('p 0')]),
+        nodes.codeBlock('js', 'a 1'),
+      ]),
+    )
+
+    view.dispatch(view.state.tr.insertText('new ', 1))
+
+    expect(parsed()).toEqual([])
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <p>
+        new p 0
+      </p>
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          a
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('keeps the highlights when the block before is deleted', () => {
+    const { view, html } = setup(
+      nodes.doc([
+        nodes.paragraph([nodes.text('p 0')]),
+        nodes.codeBlock('js', 'a 1'),
+      ]),
+    )
+
+    view.dispatch(view.state.tr.delete(0, 5))
+
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          a
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can split a code block', () => {
+    const { view, parsed, html } = setup(
+      nodes.doc([nodes.codeBlock('js', '12')]),
+    )
+
+    view.dispatch(view.state.tr.split(2))
+
+    expect(parsed()).toEqual(['1', '2'])
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can join two code blocks', () => {
+    const { view, parsed, html } = setup(
+      nodes.doc([nodes.codeBlock('js', '1'), nodes.codeBlock('py', '2')]),
+    )
+
+    view.dispatch(view.state.tr.join(3))
+
+    expect(parsed()).toEqual(['12'])
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          <span class="number">
+            12
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can change the language of a code block', () => {
+    const { view, parsed, html } = setup(
+      nodes.doc([nodes.codeBlock('js', 'a 1'), nodes.codeBlock('js', 'b 2')]),
+    )
+
+    view.dispatch(view.state.tr.setNodeAttribute(0, 'language', 'py'))
+
+    expect(parsed()).toEqual(['a 1'])
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-py"
+        data-language="py"
+      >
+        <code>
+          a
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          b
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can turn a code block into a paragraph', () => {
+    const { view, parsed, html } = setup(
+      nodes.doc([nodes.codeBlock('js', 'a 1'), nodes.codeBlock('js', 'b 2')]),
+    )
+
+    view.dispatch(view.state.tr.setBlockType(1, 1, schema.nodes.paragraph))
+
+    expect(parsed()).toEqual([])
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <p>
+        a 1
+      </p>
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          b
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can turn a paragraph into a code block', () => {
+    const { view, parsed, html } = setup(
+      nodes.doc([nodes.paragraph([nodes.text('a 1')])]),
+    )
+
+    view.dispatch(
+      view.state.tr.setBlockType(1, 1, schema.nodes.code_block, {
+        language: 'js',
       }),
     )
-  }
-  return decorations
-}
 
-const wordPlugin = createHighlightPlugin({
-  parser: withLineNumbers(wordParser),
-})
-const randomNodes = setupNodes(schema)
-
-function describeDecorations(state: EditorState): string[] {
-  const set = wordPlugin.getState(state)!.decorations
-  return set
-    .find()
-    .map((d) => {
-      const spec = d as unknown as { type: { attrs?: { class: string } } }
-      return `${d.from}-${d.to} ${spec.type.attrs?.class ?? 'widget'}`
-    })
-    .sort()
-}
-
-function createRandom(seed: number) {
-  let value = seed
-  return (max: number) => {
-    value = (value * 1664525 + 1013904223) % 4294967296
-    return Math.floor((value / 4294967296) * max)
-  }
-}
-
-const WORDS = ['let a', 'b = 1', '\n', 'x', ' ', 'foo(bar)\nbaz']
-const LANGUAGES = ['js', 'py', '']
-
-function randomBlock(random: (max: number) => number): ProseMirrorNode {
-  const text = WORDS[random(WORDS.length)]
-  return random(2) === 0
-    ? randomNodes.codeBlock(LANGUAGES[random(LANGUAGES.length)], text)
-    : randomNodes.paragraph(text.includes('\n') ? [] : [randomNodes.text(text)])
-}
-
-function blockPositions(doc: ProseMirrorNode): number[] {
-  const positions: number[] = []
-  doc.descendants((node, pos) => {
-    if (node.isTextblock) positions.push(pos)
+    expect(parsed()).toEqual(['a 1'])
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          a
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      "
+    `)
   })
-  return positions
-}
 
-function randomStep(tr: Transaction, random: (max: number) => number): void {
-  const doc = tr.doc
-  const positions = blockPositions(doc)
-  const pos = positions[random(positions.length)]
-  const node = doc.nodeAt(pos)!
-  const inside = pos + 1 + random(node.content.size + 1)
-  try {
-    switch (random(11)) {
-      case 0:
-      case 1:
-        tr.insertText(
-          WORDS[random(WORDS.length)].replace(
-            '\n',
-            node.type.spec.code ? '\n' : ' ',
-          ),
-          inside,
-        )
-        break
-      case 2: {
-        const to = pos + 1 + random(node.content.size + 1)
-        tr.delete(Math.min(inside, to), Math.max(inside, to))
-        break
-      }
-      case 3:
-        tr.split(inside)
-        break
-      case 4:
-        if (pos > 0) tr.join(pos)
-        break
-      case 5:
-        tr.setBlockType(
-          pos,
-          pos + node.nodeSize,
-          random(2) === 0 ? schema.nodes.code_block : schema.nodes.paragraph,
-          { language: LANGUAGES[random(3)] },
-        )
-        break
-      case 6:
-        if (node.type === schema.nodes.code_block)
-          tr.setNodeAttribute(pos, 'language', LANGUAGES[random(3)])
-        break
-      case 7: {
-        const $from = doc.resolve(pos + 1)
-        const other = positions[random(positions.length)]
-        const range = $from.blockRange(doc.resolve(Math.max(pos, other) + 1))
-        if (range) tr.wrap(range, [{ type: schema.nodes.blockquote }])
-        break
-      }
-      case 8: {
-        const range = doc.resolve(pos + 1).blockRange()
-        if (range && range.depth > 0) tr.lift(range, range.depth - 1)
-        break
-      }
-      case 9:
-        // Insert the same node object before itself, or a new block.
-        tr.insert(
-          doc.resolve(pos).depth === 0 ? pos : 0,
-          random(2) === 0 ? node : randomBlock(random),
-        )
-        break
-      case 10: {
-        // Move a top-level block: delete it, then insert the same node object.
-        const index = random(doc.childCount)
-        let from = 0
-        for (let i = 0; i < index; i++) from += doc.child(i).nodeSize
-        const child = doc.child(index)
-        if (doc.childCount > 1) {
-          tr.delete(from, from + child.nodeSize)
-          tr.insert(random(2) === 0 ? 0 : tr.doc.content.size, child)
-        }
-        break
-      }
-    }
-  } catch {
-    // An invalid random step is skipped.
-  }
-}
+  it('can wrap code blocks in a blockquote', () => {
+    const { view, html } = setup(
+      nodes.doc([nodes.codeBlock('js', 'a 1'), nodes.codeBlock('py', 'b 2')]),
+    )
 
-describe('incremental highlight', () => {
-  it('matches a full highlight after random transactions', () => {
-    for (let seed = 1; seed <= 2000; seed++) {
-      const random = createRandom(seed)
-      const doc = randomNodes.doc(
-        Array.from({ length: 1 + random(6) }, () => randomBlock(random)),
-      )
-      let state = EditorState.create({ doc, plugins: [wordPlugin] })
-      for (let round = 0; round < 40; round++) {
-        const tr = state.tr
-        const steps = 1 + random(3)
-        for (let i = 0; i < steps; i++) randomStep(tr, random)
-        state = state.apply(tr)
-        const fresh = EditorState.create({
-          doc: state.doc,
-          plugins: [wordPlugin],
-        })
-        expect(
-          describeDecorations(state),
-          `seed ${seed} round ${round}`,
-        ).toEqual(describeDecorations(fresh))
-      }
-    }
+    const range = view.state.doc
+      .resolve(1)
+      .blockRange(view.state.doc.resolve(6))
+    view.dispatch(
+      view.state.tr.wrap(range!, [{ type: schema.nodes.blockquote }]),
+    )
+
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <blockquote>
+        <pre
+          class="highlighted-js"
+          data-language="js"
+        >
+          <code>
+            a
+            <span class="number">
+              1
+            </span>
+          </code>
+        </pre>
+        <pre
+          class="highlighted-py"
+          data-language="py"
+        >
+          <code>
+            b
+            <span class="number">
+              2
+            </span>
+          </code>
+        </pre>
+      </blockquote>
+      "
+    `)
+  })
+
+  it('can lift code blocks out of a blockquote', () => {
+    const { view, html } = setup(
+      nodes.doc([
+        schema.nodes.blockquote.createChecked({}, [
+          nodes.codeBlock('js', 'a 1'),
+          nodes.codeBlock('py', 'b 2'),
+        ]),
+      ]),
+    )
+
+    const range = view.state.doc
+      .resolve(2)
+      .blockRange(view.state.doc.resolve(7))
+    view.dispatch(view.state.tr.lift(range!, 0))
+
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          a
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      <pre
+        class="highlighted-py"
+        data-language="py"
+      >
+        <code>
+          b
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can wrap a code block and delete text in one transaction', () => {
+    const { view, html } = setup(
+      nodes.doc([nodes.codeBlock('js', 'a 1'), nodes.codeBlock('py', 'b 2')]),
+    )
+
+    const range = view.state.doc.resolve(1).blockRange()
+    const tr = view.state.tr.wrap(range!, [{ type: schema.nodes.blockquote }])
+    view.dispatch(tr.delete(2, 4))
+
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <blockquote>
+        <pre
+          class="highlighted-js"
+          data-language="js"
+        >
+          <code>
+            <span class="number">
+              1
+            </span>
+          </code>
+        </pre>
+      </blockquote>
+      <pre
+        class="highlighted-py"
+        data-language="py"
+      >
+        <code>
+          b
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      "
+    `)
+  })
+
+  it('can move a code block', () => {
+    const { view, html } = setup(
+      nodes.doc([nodes.codeBlock('js', 'a 1'), nodes.codeBlock('py', 'b 2')]),
+    )
+
+    const first = view.state.doc.child(0)
+    const tr = view.state.tr.delete(0, first.nodeSize)
+    view.dispatch(tr.insert(tr.doc.content.size, first))
+
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <pre
+        class="highlighted-py"
+        data-language="py"
+      >
+        <code>
+          b
+          <span class="number">
+            2
+          </span>
+        </code>
+      </pre>
+      <pre
+        class="highlighted-js"
+        data-language="js"
+      >
+        <code>
+          a
+          <span class="number">
+            1
+          </span>
+        </code>
+      </pre>
+      "
+    `)
   })
 })

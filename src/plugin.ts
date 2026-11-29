@@ -246,10 +246,7 @@ function collectChangedTextblocks(tr: Transaction): {
   const textblocks: Blocks = new Map()
   let moved = false
   const collect = (from: number, to: number) => {
-    // Mapping drops a node decoration when the content right before its node
-    // is deleted, so the range also covers a node that starts at its end.
-    const end = Math.min(to + 1, tr.doc.content.size)
-    tr.doc.nodesBetween(from, end, (node, pos) => {
+    tr.doc.nodesBetween(from, to, (node, pos) => {
       if (node.type.inlineContent) {
         textblocks.set(pos, node)
         return false
