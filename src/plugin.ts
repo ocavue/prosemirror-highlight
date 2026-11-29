@@ -1,5 +1,6 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import { Plugin, PluginKey, type Transaction } from 'prosemirror-state'
+import { Mapping } from 'prosemirror-transform'
 import { type Decoration, DecorationSet } from 'prosemirror-view'
 
 import type { LanguageExtractor, Parser } from './types'
@@ -179,12 +180,17 @@ export function createHighlightPlugin({
           }
         }
 
-        return highlight(
-          tr.doc,
-          textblocks,
-          data.decorations.map(tr.mapping, tr.doc),
-          moved,
-        )
+        // `DecorationSet.map` can misplace decorations when the mapping has
+        // more than one step, so each step maps the set on its own.
+        let decorations = data.decorations
+        for (const [index, map] of tr.mapping.maps.entries()) {
+          decorations = decorations.map(
+            new Mapping([map]),
+            tr.docs[index + 1] ?? tr.doc,
+          )
+        }
+
+        return highlight(tr.doc, textblocks, decorations, moved)
       },
     },
     view: (view) => {

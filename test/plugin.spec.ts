@@ -1138,4 +1138,43 @@ describe('document changes', () => {
       "
     `)
   })
+
+  it('can apply two steps inside a blockquote', () => {
+    const { view, html } = setup(
+      nodes.doc([
+        nodes.paragraph([nodes.text('ab')]),
+        schema.nodes.blockquote.createChecked({}, [
+          nodes.paragraph([nodes.text('cd')]),
+          nodes.paragraph([nodes.text('ef')]),
+          nodes.codeBlock('js', 'a 1'),
+        ]),
+      ]),
+    )
+
+    view.dispatch(view.state.tr.insertText('Q', 6).deleteRange(6, 11))
+
+    expect(html()).toMatchInlineSnapshot(`
+      "
+      <p>
+        ab
+      </p>
+      <blockquote>
+        <p>
+          ef
+        </p>
+        <pre
+          class="highlighted-js"
+          data-language="js"
+        >
+          <code>
+            a
+            <span class="number">
+              1
+            </span>
+          </code>
+        </pre>
+      </blockquote>
+      "
+    `)
+  })
 })
