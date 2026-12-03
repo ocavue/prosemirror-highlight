@@ -4,6 +4,10 @@ import type { Decoration } from 'prosemirror-view'
 
 /**
  * Represents a cache of doc positions to the node and decorations at that position
+ *
+ * @deprecated The highlight plugin no longer uses this cache. It maps its
+ * decorations through each transaction and only highlights the changed nodes
+ * again.
  */
 export class DecorationCache {
   private cache: Map<number, [node: ProseMirrorNode, decorations: Decoration[]]>
