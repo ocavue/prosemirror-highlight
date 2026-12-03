@@ -118,6 +118,13 @@ describe('shikiLazyPlugin', () => {
     await expectCalledWith('[prosemirror-highlight] Error resolving parser')
     view.dispatch(view.state.tr.insert(0, nodes.codeBlock('javascript', '1+1')))
     await expect.poll(() => view.dom.outerHTML).toContain('shiki')
+
+    // Only the code blocks that change are parsed again. Editing the code block
+    // with the unknown language parses it, which throws because its language
+    // failed to load.
+    const unknownStart = view.state.doc.child(0).nodeSize + 1
+    view.dispatch(view.state.tr.insertText(' ', unknownStart))
+    view.dispatch(view.state.tr.delete(unknownStart, unknownStart + 1))
     await expectCalledWith('[prosemirror-highlight] Error parsing code blocks')
 
     const html = formatHTML(view.dom.outerHTML)
@@ -161,10 +168,27 @@ describe('shikiLazyPlugin', () => {
         </pre>
         <pre
           data-language="javascript"
-          style
+          style="--prosemirror-highlight: #adbac7; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #22272e; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
         >
           <code>
-            3+3
+            <span
+              class="shiki"
+              style="color: rgb(108, 182, 255); --shiki-light: #005CC5; --shiki-dark: #79B8FF;"
+            >
+              3
+            </span>
+            <span
+              class="shiki"
+              style="color: rgb(244, 112, 103); --shiki-light: #D73A49; --shiki-dark: #F97583;"
+            >
+              +
+            </span>
+            <span
+              class="shiki"
+              style="color: rgb(108, 182, 255); --shiki-light: #005CC5; --shiki-dark: #79B8FF;"
+            >
+              3
+            </span>
           </code>
         </pre>
       </div>
