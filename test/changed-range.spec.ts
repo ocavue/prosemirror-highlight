@@ -1,4 +1,3 @@
-import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import { EditorState, type Transaction } from 'prosemirror-state'
 import { describe, expect, it } from 'vitest'
 
@@ -9,10 +8,6 @@ import { setupNodes } from './helpers'
 
 describe('findChangedRange', () => {
   const nodes = setupNodes(schema)
-  const blockquote = (content: ProseMirrorNode[]) => {
-    return schema.nodes.blockquote.createChecked({}, content)
-  }
-
   // Positions: paragraph 0-4, code block 4-9, paragraph 9-13
   const doc = nodes.doc([
     nodes.paragraph([nodes.text('ab')]),
@@ -72,6 +67,15 @@ describe('findChangedRange', () => {
     })
   })
 
+  it('covers only an inserted node that equals its neighbor', () => {
+    const paragraph = nodes.paragraph([nodes.text('ab')])
+    expect(run((tr) => tr.insert(0, paragraph))).toEqual({
+      from: 4,
+      oldTo: 4,
+      newTo: 8,
+    })
+  })
+
   it('covers every node that a wrap moves', () => {
     const range = doc.resolve(5).blockRange(doc.resolve(10))!
     expect(
@@ -90,7 +94,7 @@ describe('findChangedRange', () => {
   it('leaves the other textblocks of a parent node out', () => {
     // Positions: blockquote 0-11, paragraphs 1-5 and 5-10
     const nested = nodes.doc([
-      blockquote([
+      nodes.blockquote([
         nodes.paragraph([nodes.text('ab')]),
         nodes.paragraph([nodes.text('cde')]),
       ]),

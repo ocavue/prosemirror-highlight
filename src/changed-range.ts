@@ -49,6 +49,7 @@ function findInlineBoundary(
   side: -1 | 1,
 ): number {
   const $pos = doc.resolve(pos)
+  // Depth 0 is the document, which has no position before or after it.
   for (let depth = 1; depth <= $pos.depth; depth++) {
     if ($pos.node(depth).inlineContent) {
       return side < 0 ? $pos.before(depth) : $pos.after(depth)

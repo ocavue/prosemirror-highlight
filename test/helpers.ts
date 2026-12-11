@@ -1,4 +1,26 @@
-import type { Node as ProseMirrorNode, Schema } from 'prosemirror-model'
+import { Schema, type Node as ProseMirrorNode } from 'prosemirror-model'
+
+import { schema } from '../playground/schema'
+
+/**
+ * The playground schema with an inline node that holds text.
+ */
+export const inlineSchema: Schema = new Schema({
+  nodes: schema.spec.nodes.addToEnd('inline_code', {
+    inline: true,
+    group: 'inline',
+    content: 'text*',
+    code: true,
+    marks: '',
+    attrs: {
+      language: { default: '' },
+    },
+    toDOM(node) {
+      return ['code', { 'data-language': node.attrs.language as string }, 0]
+    },
+  }),
+  marks: schema.spec.marks,
+})
 
 export function setupNodes(schema: Schema) {
   const doc = (nodes: ProseMirrorNode[]) => {
@@ -17,5 +39,9 @@ export function setupNodes(schema: Schema) {
     return schema.text(value)
   }
 
-  return { doc, codeBlock, paragraph, text }
+  const blockquote = (content: ProseMirrorNode[]) => {
+    return schema.nodes.blockquote.createChecked({}, content)
+  }
+
+  return { doc, codeBlock, paragraph, text, blockquote }
 }

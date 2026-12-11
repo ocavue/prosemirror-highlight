@@ -1,5 +1,4 @@
 import { formatHTML } from 'diffable-html-snapshot'
-import { Schema } from 'prosemirror-model'
 import { EditorState } from 'prosemirror-state'
 import { EditorView } from 'prosemirror-view'
 import { describe, expect, it } from 'vitest'
@@ -7,24 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { schema } from '../playground/schema'
 import { createHighlightPlugin } from '../src/plugin'
 
-import { setupNodes } from './helpers'
-
-const inlineSchema: Schema = new Schema({
-  nodes: schema.spec.nodes.addToEnd('inline_code', {
-    inline: true,
-    group: 'inline',
-    content: 'text*',
-    code: true,
-    marks: '',
-    attrs: {
-      language: { default: '' },
-    },
-    toDOM(node) {
-      return ['code', { 'data-language': node.attrs.language as string }, 0]
-    },
-  }),
-  marks: schema.spec.marks,
-})
+import { inlineSchema, setupNodes } from './helpers'
 
 describe('createHighlightPlugin', () => {
   const nodes = setupNodes(schema)

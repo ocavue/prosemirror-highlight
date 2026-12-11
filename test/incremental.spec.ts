@@ -1,20 +1,16 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
-import { EditorState, type Transaction } from 'prosemirror-state'
+import { EditorState, type Plugin, type Transaction } from 'prosemirror-state'
 import { findWrapping, liftTarget } from 'prosemirror-transform'
 import { Decoration } from 'prosemirror-view'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { schema } from '../playground/schema'
-import { createHighlightPlugin } from '../src/plugin'
+import { createHighlightPlugin, type HighlightPluginState } from '../src/plugin'
 import type { Parser, ParserOptions } from '../src/types'
 
-import { setupNodes } from './helpers'
+import { inlineSchema, setupNodes } from './helpers'
 
 const nodes = setupNodes(schema)
-
-function blockquote(content: ProseMirrorNode[]): ProseMirrorNode {
-  return schema.nodes.blockquote.createChecked({}, content)
-}
 
 /**
  * A parser that returns a node decoration, a widget, and one inline decoration
@@ -38,9 +34,27 @@ function parseWords({ content, language, pos, size }: ParserOptions) {
   return decorations
 }
 
-function setup(doc: ProseMirrorNode, parser: Parser = parseWords) {
+function describeDecorations(
+  plugin: Plugin<HighlightPluginState>,
+  state: EditorState,
+): string[] {
+  const { decorations, pending } = plugin.getState(state)!
+  return [
+    ...decorations
+      .find()
+      .map((d) => `${d.from}-${d.to} ${(d.spec as { label: string }).label}`),
+    ...[...pending.keys()].map((pos) => `${pos} pending`),
+  ].sort()
+}
+
+function setup(
+  doc: ProseMirrorNode,
+  parser: Parser = parseWords,
+  nodeTypes?: string[],
+) {
   const calls: string[] = []
   const plugin = createHighlightPlugin({
+    nodeTypes,
     parser: (options) => {
       calls.push(options.content)
       return parser(options)
@@ -48,23 +62,13 @@ function setup(doc: ProseMirrorNode, parser: Parser = parseWords) {
   })
   let state = EditorState.create({ doc, plugins: [plugin] })
 
-  const describeState = (current: EditorState) => {
-    const decorations = plugin.getState(current)?.decorations.find() ?? []
-    return decorations
-      .map((d) => `${d.from}-${d.to} ${(d.spec as { label: string }).label}`)
-      .sort()
-  }
-
   /**
    * Returns the decorations of a new plugin for the current document.
    */
   const describeFresh = () => {
-    const fresh = createHighlightPlugin({ parser })
+    const fresh = createHighlightPlugin({ parser, nodeTypes })
     const freshState = EditorState.create({ doc: state.doc, plugins: [fresh] })
-    const decorations = fresh.getState(freshState)?.decorations.find() ?? []
-    return decorations
-      .map((d) => `${d.from}-${d.to} ${(d.spec as { label: string }).label}`)
-      .sort()
+    return describeDecorations(fresh, freshState)
   }
 
   /**
@@ -83,7 +87,7 @@ function setup(doc: ProseMirrorNode, parser: Parser = parseWords) {
     plugin,
     apply,
     getState: () => state,
-    decorations: () => describeState(state),
+    decorations: () => describeDecorations(plugin, state),
     fresh: describeFresh,
   }
 }
@@ -96,7 +100,7 @@ describe('incremental updates', () => {
     nodes.codeBlock('js', 'const a'),
     nodes.paragraph([nodes.text('cd')]),
     nodes.codeBlock('py', 'print '),
-    blockquote([nodes.codeBlock('js', 'b 2 ')]),
+    nodes.blockquote([nodes.codeBlock('js', 'b 2 ')]),
   ])
 
   it('parses every code block at the start', () => {
@@ -125,7 +129,7 @@ describe('incremental updates', () => {
     expect(t.decorations()).toEqual(t.fresh())
   })
 
-  it('parses nothing when only the selection changes', () => {
+  it('keeps its state when the document does not change', () => {
     const t = setup(doc)
     const before = t.plugin.getState(t.getState())
     expect(t.apply((tr) => tr.setMeta('test', true))).toEqual([])
@@ -200,11 +204,12 @@ describe('incremental updates', () => {
   })
 
   it('can apply two steps that replace the start of a parent node', () => {
-    // `DecorationSet.map` returns a wrong position for this mapping.
+    // `DecorationSet.map` returns a wrong position for the mapping of this
+    // transaction, which has two step maps.
     const t = setup(
       nodes.doc([
         nodes.paragraph([nodes.text('ab')]),
-        blockquote([
+        nodes.blockquote([
           nodes.paragraph([nodes.text('cd')]),
           nodes.paragraph([nodes.text('ef')]),
           nodes.codeBlock('js', 'a 1'),
@@ -226,8 +231,33 @@ describe('incremental updates', () => {
     expect(t.decorations()).toEqual(t.fresh())
   })
 
+  it('can change an inline node and the text around it', () => {
+    const inlineNodes = setupNodes(inlineSchema)
+    const inlineCode = inlineSchema.nodes.inline_code.createChecked(
+      { language: 'js' },
+      inlineSchema.text('a 1'),
+    )
+    // Positions: paragraph 0-11, inline node 3-8
+    const t = setup(
+      inlineNodes.doc([
+        inlineNodes.paragraph([
+          inlineNodes.text('ab'),
+          inlineCode,
+          inlineNodes.text('cd'),
+        ]),
+      ]),
+      parseWords,
+      ['inline_code'],
+    )
+    expect(t.apply((tr) => tr.insertText('x', 5))).toEqual(['ax 1'])
+    expect(t.decorations()).toEqual(t.fresh())
+    expect(t.apply((tr) => tr.insertText('x', 1))).toEqual(['ax 1'])
+    expect(t.decorations()).toEqual(t.fresh())
+  })
+
   it('keeps the other code blocks when the parser throws', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => spy.mockRestore())
     const t = setup(doc, (options) => {
       if (options.language === 'py') {
         throw new Error('test')
@@ -238,8 +268,7 @@ describe('incremental updates', () => {
       '26-32 node:js',
       '4-13 node:js',
     ])
-    expect(console.error).toHaveBeenCalledTimes(1)
-    vi.restoreAllMocks()
+    expect(spy).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -291,7 +320,12 @@ describe('pending parsers', () => {
 
 describe('random transactions', () => {
   const words = ['a', 'bb', 'ccc', 'x1', 'foo bar', ' ', 'k v w', '=', 'q(z)']
-  const languages = ['js', 'py', '']
+  const languages = ['js', 'py', '', 'lazy']
+
+  const lazy = new Promise<void>(() => {})
+  const parseLazy: Parser = (options) => {
+    return options.language === 'lazy' ? lazy : parseWords(options)
+  }
 
   /**
    * Returns a random number generator (mulberry32) for the seed.
@@ -325,7 +359,7 @@ describe('random transactions', () => {
     }
     const children = Array.from({ length: 2 + random.int(5) }, () => {
       return random.next() < 0.25
-        ? blockquote(Array.from({ length: 1 + random.int(3) }, block))
+        ? nodes.blockquote(Array.from({ length: 1 + random.int(3) }, block))
         : block()
     })
     return nodes.doc(children)
@@ -439,7 +473,7 @@ describe('random transactions', () => {
   it('has the same decorations as a new plugin after every transaction', () => {
     for (let seed = 1; seed <= 300; seed++) {
       const random = createRandom(seed)
-      const t = setup(createDoc(random))
+      const t = setup(createDoc(random), parseLazy)
       const maxOperations = 1 + (seed % 4)
 
       for (let step = 0; step < 20; step++) {

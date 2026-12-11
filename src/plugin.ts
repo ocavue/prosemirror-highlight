@@ -60,9 +60,6 @@ export function createHighlightPlugin({
     return node.inlineContent && nodeTypes.includes(node.type.name)
   }
 
-  /**
-   * Returns the target nodes between two positions of the document.
-   */
   const findTargets = (
     doc: ProseMirrorNode,
     from: number,
@@ -79,8 +76,7 @@ export function createHighlightPlugin({
   }
 
   /**
-   * Parses the given target nodes and adds their decorations to the set. The
-   * set must hold no decorations for these nodes.
+   * The set must hold no decorations for the given target nodes.
    */
   const highlight = (
     doc: ProseMirrorNode,
@@ -136,30 +132,24 @@ export function createHighlightPlugin({
         const range = findChangedRange(tr.before, doc)
         let decorations = value.decorations
         let targets: NodeWithPos[] = []
-        let mapPending = (pos: number): number | undefined => pos
+        let map = StepMap.empty
 
         if (range) {
-          // Whatever the steps did, the transaction has the same effect as one
-          // replacement of the changed range. Mapping through this replacement
-          // removes every decoration in the range and moves the decorations
-          // after it.
+          // The transaction equals one replacement of the changed range.
+          // Mapping through it removes the decorations in the range and moves
+          // those after it.
           const { from, oldTo, newTo } = range
-          const map = new StepMap([from, oldTo - from, newTo - from])
+          map = new StepMap([from, oldTo - from, newTo - from])
           decorations = decorations.map(new Mapping([map]), doc)
           targets = findTargets(doc, from, newTo)
-          mapPending = (pos) => {
-            return pos >= from && pos < oldTo ? undefined : map.map(pos)
-          }
         }
 
-        // A node that waits for its highlighter has no decorations yet. Parse
-        // it again, so that it gets them once the highlighter is ready. The
-        // changed range already includes the pending nodes inside it.
+        // A pending node outside the changed range has no decorations yet, so
+        // parse it again. The changed range already includes the others.
         for (const oldPos of value.pending.keys()) {
-          const pos = mapPending(oldPos)
-          const node = pos == null ? null : doc.nodeAt(pos)
-          if (pos != null && node && isTarget(node)) {
-            targets.push([node, pos])
+          const { deleted, pos } = map.mapResult(oldPos, 1)
+          if (!deleted) {
+            targets.push([doc.nodeAt(pos)!, pos])
           }
         }
 
@@ -178,12 +168,8 @@ export function createHighlightPlugin({
       }
 
       const check = () => {
-        const pending = key.getState(view.state)?.pending
-        if (!pending) {
-          return
-        }
-
-        for (const promise of pending.values()) {
+        const pending = key.getState(view.state)?.pending.values() ?? []
+        for (const promise of pending) {
           if (promises.has(promise)) {
             continue
           }
