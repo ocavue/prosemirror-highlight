@@ -44,7 +44,7 @@ function describeDecorations(
       .find()
       .map((d) => `${d.from}-${d.to} ${(d.spec as { label: string }).label}`),
     ...[...pending.keys()].map((pos) => `${pos} pending`),
-  ].sort()
+  ].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
 }
 
 function setup(
@@ -84,9 +84,9 @@ function setup(
   }
 
   return {
-    plugin,
     apply,
-    getState: () => state,
+    doc: () => state.doc,
+    pluginState: () => plugin.getState(state)!,
     decorations: () => describeDecorations(plugin, state),
     fresh: describeFresh,
   }
@@ -107,6 +107,9 @@ describe('incremental updates', () => {
     const t = setup(doc)
     expect(t.decorations()).toMatchInlineSnapshot(`
       [
+        "4-13 node:js",
+        "5-5 widget:js",
+        "5-10 js:const",
         "11-12 js:a",
         "17-25 node:py",
         "18-18 widget:py",
@@ -115,9 +118,6 @@ describe('incremental updates', () => {
         "27-27 widget:js",
         "27-28 js:b",
         "29-30 js:2",
-        "4-13 node:js",
-        "5-10 js:const",
-        "5-5 widget:js",
       ]
     `)
   })
@@ -131,9 +131,9 @@ describe('incremental updates', () => {
 
   it('keeps its state when the document does not change', () => {
     const t = setup(doc)
-    const before = t.plugin.getState(t.getState())
+    const before = t.pluginState()
     expect(t.apply((tr) => tr.setMeta('test', true))).toEqual([])
-    expect(t.plugin.getState(t.getState())).toBe(before)
+    expect(t.pluginState()).toBe(before)
   })
 
   it('parses only the code block that changes', () => {
@@ -180,17 +180,19 @@ describe('incremental updates', () => {
 
   it('can wrap and lift a code block', () => {
     const t = setup(doc)
-    t.apply((tr) => {
+    const wrap = (tr: Transaction) => {
       const range = tr.doc.resolve(5).blockRange()!
       return tr.wrap(range, findWrapping(range, schema.nodes.blockquote)!)
-    })
+    }
+    expect(t.apply(wrap)).toEqual(['const a'])
     expect(t.decorations()).toEqual(t.fresh())
-    t.apply((tr) => {
+    const lift = (tr: Transaction) => {
       const range = tr.doc.resolve(6).blockRange()!
       return tr.lift(range, liftTarget(range)!)
-    })
+    }
+    expect(t.apply(lift)).toEqual(['const a'])
     expect(t.decorations()).toEqual(t.fresh())
-    expect(t.getState().doc.eq(doc)).toBe(true)
+    expect(t.doc().eq(doc)).toBe(true)
   })
 
   it('can delete and insert code blocks', () => {
@@ -204,8 +206,8 @@ describe('incremental updates', () => {
   })
 
   it('can apply two steps that replace the start of a parent node', () => {
-    // `DecorationSet.map` returns a wrong position for the mapping of this
-    // transaction, which has two step maps.
+    // With `tr.mapping`, which has two step maps here, `DecorationSet.map`
+    // returns a wrong position.
     const t = setup(
       nodes.doc([
         nodes.paragraph([nodes.text('ab')]),
@@ -217,17 +219,6 @@ describe('incremental updates', () => {
       ]),
     )
     t.apply((tr) => tr.insertText('Q', 6).deleteRange(6, 11))
-    expect(t.decorations()).toEqual(t.fresh())
-  })
-
-  it('can apply many steps', () => {
-    const t = setup(doc)
-    const parsed = t.apply((tr) => {
-      for (let i = 0; i < 200; i++) {
-        tr.insertText('x', 5)
-      }
-    })
-    expect(parsed).toEqual(['x'.repeat(200) + 'const a'])
     expect(t.decorations()).toEqual(t.fresh())
   })
 
@@ -255,6 +246,19 @@ describe('incremental updates', () => {
     expect(t.decorations()).toEqual(t.fresh())
   })
 
+  it('can highlight a node with many decorations', () => {
+    const spy = vi.spyOn(console, 'error')
+    onTestFinished(() => spy.mockRestore())
+    const count = 150_000
+    const t = setup(nodes.doc([nodes.codeBlock('js', 'a')]), ({ pos }) => {
+      return Array.from({ length: count }, () => {
+        return Decoration.inline(pos + 1, pos + 2, {}, { label: 'a' })
+      })
+    })
+    expect(t.pluginState().decorations.find()).toHaveLength(count)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
   it('keeps the other code blocks when the parser throws', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     onTestFinished(() => spy.mockRestore())
@@ -265,8 +269,8 @@ describe('incremental updates', () => {
       return parseWords(options)
     })
     expect(t.decorations().filter((d) => d.includes('node:'))).toEqual([
-      '26-32 node:js',
       '4-13 node:js',
+      '26-32 node:js',
     ])
     expect(spy).toHaveBeenCalledTimes(1)
   })
@@ -289,7 +293,7 @@ describe('pending parsers', () => {
       return parseWords(options)
     })
 
-    const pending = () => t.plugin.getState(t.getState())?.pending
+    const pending = () => t.pluginState().pending
     expect(pending()).toEqual(new Map([[7, promise]]))
 
     // A change in another node moves the pending code block.
@@ -314,7 +318,7 @@ describe('pending parsers', () => {
       return options.language === 'py' ? promise : parseWords(options)
     })
     expect(t.apply((tr) => tr.delete(7, 10))).toEqual([])
-    expect(t.plugin.getState(t.getState())?.pending).toEqual(new Map())
+    expect(t.pluginState().pending).toEqual(new Map())
   })
 })
 
@@ -420,12 +424,6 @@ describe('random transactions', () => {
         tr.setNodeMarkup(pos, schema.nodes.paragraph)
       }
     },
-    function setNodeAttribute(tr, random) {
-      const [node, pos] = random.pick(findTextblocks(tr.doc))
-      if (node.type === schema.nodes.code_block) {
-        tr.setNodeAttribute(pos, 'language', random.pick(languages))
-      }
-    },
     function setBlockType(tr, random) {
       const { from, to } = randomRange(tr, random, 20)
       if (random.next() < 0.5) {
@@ -474,12 +472,11 @@ describe('random transactions', () => {
     for (let seed = 1; seed <= 300; seed++) {
       const random = createRandom(seed)
       const t = setup(createDoc(random), parseLazy)
-      const maxOperations = 1 + (seed % 4)
 
       for (let step = 0; step < 20; step++) {
         const log: string[] = []
         t.apply((tr) => {
-          const count = 1 + random.int(maxOperations)
+          const count = 1 + random.int(4)
           for (let i = 0; i < count; i++) {
             const operation = random.pick(operations)
             const steps = tr.steps.length

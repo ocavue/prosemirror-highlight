@@ -15,10 +15,10 @@ export interface ChangedRange {
  * Returns the range that differs between two documents, or `undefined` if the
  * documents are equal.
  *
- * Each end of the range that falls inside a node with inline content moves
- * out to the boundary of that node. The range therefore holds whole
- * textblocks, and a decoration inside a textblock is either fully inside the
- * range or fully outside of it.
+ * An end of the range that falls inside a textblock moves out to the boundary
+ * of that textblock. The range therefore holds whole textblocks, and a
+ * decoration inside a textblock is either fully inside the range or fully
+ * outside of it.
  */
 export function findChangedRange(
   oldDoc: ProseMirrorNode,
@@ -33,17 +33,18 @@ export function findChangedRange(
   // The common prefix and the common suffix overlap when the changed content
   // repeats its neighbor, for example when "a" is inserted next to an "a".
   const overlap = Math.max(0, start - Math.min(end.a, end.b))
-  const from = findInlineBoundary(oldDoc, start, -1)
-  const oldTo = findInlineBoundary(oldDoc, end.a + overlap, 1)
+  const from = findTextblockBoundary(oldDoc, start, -1)
+  const oldTo = findTextblockBoundary(oldDoc, end.a + overlap, 1)
   return { from, oldTo, newTo: oldTo + end.b - end.a }
 }
 
 /**
- * Returns the start (`side` -1) or the end (`side` 1) of the outermost node
- * with inline content around the position, or the position itself if it is
- * not inside such a node.
+ * Returns the start (`side` -1) or the end (`side` 1) of the textblock around
+ * the position, or the position itself if it is not inside a textblock. The
+ * textblock is the outermost node with inline content, so that an inline node
+ * with its own inline content counts as part of its paragraph.
  */
-function findInlineBoundary(
+function findTextblockBoundary(
   doc: ProseMirrorNode,
   pos: number,
   side: -1 | 1,

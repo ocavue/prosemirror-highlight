@@ -76,14 +76,15 @@ export function createHighlightPlugin({
   }
 
   /**
-   * The set must hold no decorations for the given target nodes.
+   * Parses the target nodes and adds their decorations to the set. The set
+   * must hold no decorations for these nodes.
    */
-  const highlight = (
+  const parseTargets = (
     doc: ProseMirrorNode,
     targets: NodeWithPos[],
     decorations: DecorationSet,
   ): HighlightPluginState => {
-    const added: Decoration[] = []
+    const added: Decoration[][] = []
     const pending = new Map<number, Promise<void>>()
 
     for (const [node, pos] of targets) {
@@ -95,7 +96,7 @@ export function createHighlightPlugin({
           size: node.nodeSize,
         })
         if (Array.isArray(parsed)) {
-          added.push(...parsed)
+          added.push(parsed)
         } else if (parsed instanceof Promise) {
           pending.set(pos, parsed)
         } else {
@@ -112,7 +113,7 @@ export function createHighlightPlugin({
       }
     }
 
-    return { decorations: decorations.add(doc, added), pending }
+    return { decorations: decorations.add(doc, added.flat()), pending }
   }
 
   return new Plugin<HighlightPluginState>({
@@ -121,7 +122,7 @@ export function createHighlightPlugin({
       init(_, instance) {
         const doc = instance.doc
         const targets = findTargets(doc, 0, doc.content.size)
-        return highlight(doc, targets, DecorationSet.empty)
+        return parseTargets(doc, targets, DecorationSet.empty)
       },
       apply: (tr, value) => {
         if (!tr.docChanged && !tr.getMeta(REFRESH_META)) {
@@ -135,17 +136,20 @@ export function createHighlightPlugin({
         let map = StepMap.empty
 
         if (range) {
-          // The transaction equals one replacement of the changed range.
-          // Mapping through it removes the decorations in the range and moves
-          // those after it.
+          // Map the set through one replacement of the changed range, not
+          // through `tr.mapping`. This removes every decoration in the range
+          // and moves those after it. `tr.mapping` keeps decorations in the
+          // range, and `DecorationSet.map` can return a wrong position for a
+          // mapping with several step maps.
           const { from, oldTo, newTo } = range
           map = new StepMap([from, oldTo - from, newTo - from])
           decorations = decorations.map(new Mapping([map]), doc)
           targets = findTargets(doc, from, newTo)
         }
 
-        // A pending node outside the changed range has no decorations yet, so
-        // parse it again. The changed range already includes the others.
+        // Parse every pending node again, because its highlighter may be ready
+        // now. The map marks a pending node inside the changed range as
+        // deleted: `findTargets` already returned it, or it is gone.
         for (const oldPos of value.pending.keys()) {
           const { deleted, pos } = map.mapResult(oldPos, 1)
           if (!deleted) {
@@ -153,53 +157,45 @@ export function createHighlightPlugin({
           }
         }
 
-        return highlight(doc, targets, decorations)
+        return parseTargets(doc, targets, decorations)
       },
     },
     view: (view) => {
-      const promises = new Set<Promise<void>>()
+      const seen = new WeakSet<Promise<void>>()
+      let waiting = 0
 
       // Refresh the decorations when all promises resolve
-      const refresh = () => {
-        if (promises.size > 0 || view.isDestroyed) {
-          return
+      const settle = () => {
+        waiting--
+        if (waiting === 0 && !view.isDestroyed) {
+          view.dispatch(view.state.tr.setMeta(REFRESH_META, true))
         }
-        view.dispatch(view.state.tr.setMeta(REFRESH_META, true))
       }
 
       const check = () => {
-        const pending = key.getState(view.state)?.pending.values() ?? []
-        for (const promise of pending) {
-          if (promises.has(promise)) {
+        for (const promise of key.getState(view.state)!.pending.values()) {
+          if (seen.has(promise)) {
             continue
           }
-          promises.add(promise)
-          promise
-            .then(() => {
-              promises.delete(promise)
-              refresh()
-            })
-            .catch((error) => {
-              console.error(
-                '[prosemirror-highlight] Error resolving parser:',
-                error,
-              )
-              promises.delete(promise)
-            })
+          seen.add(promise)
+          waiting++
+          promise.then(settle, (error) => {
+            console.error(
+              '[prosemirror-highlight] Error resolving parser:',
+              error,
+            )
+            waiting--
+          })
         }
       }
 
       check()
 
-      return {
-        update: () => {
-          check()
-        },
-      }
+      return { update: check }
     },
     props: {
       decorations(this, state) {
-        return this.getState(state)?.decorations
+        return this.getState(state)!.decorations
       },
     },
   })
