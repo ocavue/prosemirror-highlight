@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/ocavue/prosemirror-highlight/compare/v0.16.0...v0.17.0) (2026-12-11)
+
+
+### Features
+
+* update decorations incrementally ([#164](https://github.com/ocavue/prosemirror-highlight/issues/164)) ([5ff1de1](https://github.com/ocavue/prosemirror-highlight/commit/5ff1de168f287d541992de07ad13476dfe349a00))
+
 ## [0.16.0](https://github.com/ocavue/prosemirror-highlight/compare/v0.15.3...v0.16.0) (2026-08-10)
 
 
