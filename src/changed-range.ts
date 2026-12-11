@@ -16,9 +16,8 @@ export interface ChangedRange {
  * documents are equal.
  *
  * An end of the range that falls inside a textblock moves out to the boundary
- * of that textblock. The range therefore holds whole textblocks, and a
- * decoration inside a textblock is either fully inside the range or fully
- * outside of it.
+ * of that textblock, so that a decoration inside a textblock is either fully
+ * inside the range or fully outside of it.
  */
 export function findChangedRange(
   oldDoc: ProseMirrorNode,

@@ -16,8 +16,8 @@ export interface HighlightPluginState {
   decorations: DecorationSet
 
   /**
-   * The nodes that wait for their highlighter to load: the promise that the
-   * parser returned for each node, keyed by the position of the node.
+   * The promise that the parser returned for each node that waits for its
+   * highlighter, keyed by the position of the node.
    */
   pending: Map<number, Promise<void>>
 }
@@ -56,10 +56,6 @@ export function createHighlightPlugin({
 }): Plugin<HighlightPluginState> {
   const key = new PluginKey<HighlightPluginState>('prosemirror-highlight')
 
-  const isTarget = (node: ProseMirrorNode): boolean => {
-    return node.inlineContent && nodeTypes.includes(node.type.name)
-  }
-
   const findTargets = (
     doc: ProseMirrorNode,
     from: number,
@@ -67,7 +63,7 @@ export function createHighlightPlugin({
   ): NodeWithPos[] => {
     const targets: NodeWithPos[] = []
     doc.nodesBetween(from, to, (node, pos) => {
-      if (isTarget(node)) {
+      if (node.inlineContent && nodeTypes.includes(node.type.name)) {
         targets.push([node, pos])
         return false
       }
@@ -136,10 +132,9 @@ export function createHighlightPlugin({
         let map = StepMap.empty
 
         if (range) {
-          // Map the set through one replacement of the changed range, not
-          // through `tr.mapping`. This removes every decoration in the range
-          // and moves those after it. `tr.mapping` keeps decorations in the
-          // range, and `DecorationSet.map` can return a wrong position for a
+          // Map the set through one replacement of the changed range. This
+          // removes every decoration in the range. `tr.mapping` keeps some of
+          // them, and `DecorationSet.map` can return a wrong position for a
           // mapping with several step maps.
           const { from, oldTo, newTo } = range
           map = new StepMap([from, oldTo - from, newTo - from])
@@ -147,9 +142,9 @@ export function createHighlightPlugin({
           targets = findTargets(doc, from, newTo)
         }
 
-        // Parse every pending node again, because its highlighter may be ready
-        // now. The map marks a pending node inside the changed range as
-        // deleted: `findTargets` already returned it, or it is gone.
+        // Parse every pending node again: its highlighter may be ready now. A
+        // pending node in the changed range maps as deleted. `findTargets`
+        // already returned it if it still exists.
         for (const oldPos of value.pending.keys()) {
           const { deleted, pos } = map.mapResult(oldPos, 1)
           if (!deleted) {
@@ -164,7 +159,7 @@ export function createHighlightPlugin({
       const seen = new WeakSet<Promise<void>>()
       let waiting = 0
 
-      // Refresh the decorations when all promises resolve
+      // Refreshes the decorations when every promise has settled.
       const settle = () => {
         waiting--
         if (waiting === 0 && !view.isDestroyed) {
@@ -184,7 +179,7 @@ export function createHighlightPlugin({
               '[prosemirror-highlight] Error resolving parser:',
               error,
             )
-            waiting--
+            settle()
           })
         }
       }

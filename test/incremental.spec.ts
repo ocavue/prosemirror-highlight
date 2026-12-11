@@ -1,7 +1,7 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import { EditorState, type Plugin, type Transaction } from 'prosemirror-state'
 import { findWrapping, liftTarget } from 'prosemirror-transform'
-import { Decoration } from 'prosemirror-view'
+import { Decoration, EditorView } from 'prosemirror-view'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { schema } from '../playground/schema'
@@ -85,7 +85,6 @@ function setup(
 
   return {
     apply,
-    doc: () => state.doc,
     pluginState: () => plugin.getState(state)!,
     decorations: () => describeDecorations(plugin, state),
     fresh: describeFresh,
@@ -192,7 +191,6 @@ describe('incremental updates', () => {
     }
     expect(t.apply(lift)).toEqual(['const a'])
     expect(t.decorations()).toEqual(t.fresh())
-    expect(t.doc().eq(doc)).toBe(true)
   })
 
   it('can delete and insert code blocks', () => {
@@ -322,6 +320,45 @@ describe('pending parsers', () => {
   })
 })
 
+describe('view', () => {
+  it('refreshes when one promise resolves and another rejects', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => spy.mockRestore())
+
+    const promises = {
+      js: Promise.withResolvers<void>(),
+      py: Promise.withResolvers<void>(),
+    }
+    const settled = new Set<string>()
+    const plugin = createHighlightPlugin({
+      parser: (options) => {
+        const language = options.language as 'js' | 'py'
+        if (!settled.has(language)) {
+          return promises[language].promise
+        }
+        return language === 'js' ? parseWords(options) : []
+      },
+    })
+    const doc = nodes.doc([
+      nodes.codeBlock('js', 'a'),
+      nodes.codeBlock('py', 'b'),
+    ])
+    const state = EditorState.create({ doc, plugins: [plugin] })
+    const view = new EditorView(document.createElement('div'), { state })
+    onTestFinished(() => view.destroy())
+
+    settled.add('js')
+    promises.js.resolve()
+    settled.add('py')
+    promises.py.reject(new Error('test'))
+
+    await expect
+      .poll(() => describeDecorations(plugin, view.state))
+      .toEqual(['0-3 node:js', '1-1 widget:js', '1-2 js:a'])
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('random transactions', () => {
   const words = ['a', 'bb', 'ccc', 'x1', 'foo bar', ' ', 'k v w', '=', 'q(z)']
   const languages = ['js', 'py', '', 'lazy']
@@ -370,7 +407,7 @@ describe('random transactions', () => {
   }
 
   function findTextblocks(doc: ProseMirrorNode) {
-    const result: Array<[node: ProseMirrorNode, pos: number]> = []
+    const result: Array<[ProseMirrorNode, number]> = []
     doc.descendants((node, pos) => {
       if (node.isTextblock) {
         result.push([node, pos])

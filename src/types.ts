@@ -29,13 +29,11 @@ export interface ParserOptions {
  * still loading, you can return a promise that will be resolved when the
  * highlighter is ready.
  *
- * Every decoration must lie inside the node: a node decoration covers the
- * node from `pos` to `pos + size`, and any other decoration starts after
- * `pos` and ends before `pos + size`. An inline decoration must not set both
- * `inclusiveStart` and `inclusiveEnd`. The plugin removes the old decorations
- * of a changed node by mapping them through a replacement of the node. A
- * decoration that breaks these rules survives that mapping and stays as a
- * duplicate.
+ * Every decoration must lie inside the node. A node decoration covers the
+ * node from `pos` to `pos + size`. Any other decoration starts after `pos`
+ * and ends before `pos + size`. An inline decoration must not set both
+ * `inclusiveStart` and `inclusiveEnd`. A decoration that breaks these rules
+ * stays as a duplicate when the node changes.
  */
 export type Parser = (options: ParserOptions) => Decoration[] | Promise<void>
 
