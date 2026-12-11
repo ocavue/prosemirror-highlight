@@ -1,22 +1,34 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import { Plugin, PluginKey } from 'prosemirror-state'
+import { Mapping, StepMap } from 'prosemirror-transform'
 import { type Decoration, DecorationSet } from 'prosemirror-view'
 
-import { DecorationCache } from './cache'
+import { findChangedRange } from './changed-range'
 import type { LanguageExtractor, Parser } from './types'
 
 /**
  * Describes the current state of the highlightPlugin
  */
 export interface HighlightPluginState {
-  cache: DecorationCache
-  decorations: DecorationSet | undefined
-  promises: Promise<void>[]
+  /**
+   * The decorations of every highlighted node.
+   */
+  decorations: DecorationSet
+
+  /**
+   * The promise that the parser returned for each node that waits for its
+   * highlighter, keyed by the position of the node.
+   */
+  pending: Map<number, Promise<void>>
 }
+
+type NodeWithPos = [node: ProseMirrorNode, pos: number]
+
+const REFRESH_META = 'prosemirror-highlight-refresh'
 
 /**
  * Creates a plugin that highlights the contents of all nodes (via Decorations)
- * with a type passed in blockTypes
+ * with a type passed in nodeTypes
  */
 export function createHighlightPlugin({
   parser,
@@ -44,154 +56,142 @@ export function createHighlightPlugin({
 }): Plugin<HighlightPluginState> {
   const key = new PluginKey<HighlightPluginState>('prosemirror-highlight')
 
-  return new Plugin<HighlightPluginState>({
-    key,
-    state: {
-      init(_, instance) {
-        const cache = new DecorationCache()
-        const [decorations, promises] = calculateDecoration(
-          instance.doc,
-          parser,
-          nodeTypes,
-          languageExtractor,
-          cache,
-        )
-
-        return { cache, decorations, promises }
-      },
-      apply: (tr, data) => {
-        const cache = data.cache.invalidate(tr)
-        const refresh = !!tr.getMeta('prosemirror-highlight-refresh')
-
-        if (!tr.docChanged && !refresh) {
-          const decorations = data.decorations?.map(tr.mapping, tr.doc)
-          const promises = data.promises
-          return { cache, decorations, promises }
-        }
-
-        const [decorations, promises] = calculateDecoration(
-          tr.doc,
-          parser,
-          nodeTypes,
-          languageExtractor,
-          cache,
-        )
-        return { cache, decorations, promises }
-      },
-    },
-    view: (view) => {
-      const promises = new Set<Promise<void>>()
-
-      // Refresh the decorations when all promises resolve
-      const refresh = () => {
-        if (promises.size > 0 || view.isDestroyed) {
-          return
-        }
-        const tr = view.state.tr.setMeta('prosemirror-highlight-refresh', true)
-        view.dispatch(tr)
+  const findTargets = (
+    doc: ProseMirrorNode,
+    from: number,
+    to: number,
+  ): NodeWithPos[] => {
+    const targets: NodeWithPos[] = []
+    doc.nodesBetween(from, to, (node, pos) => {
+      if (node.inlineContent && nodeTypes.includes(node.type.name)) {
+        targets.push([node, pos])
+        return false
       }
+    })
+    return targets
+  }
 
-      const check = () => {
-        const state = key.getState(view.state)
+  /**
+   * Parses the target nodes and adds their decorations to the set. The set
+   * must hold no decorations for these nodes.
+   */
+  const parseTargets = (
+    doc: ProseMirrorNode,
+    targets: NodeWithPos[],
+    decorations: DecorationSet,
+  ): HighlightPluginState => {
+    const added: Decoration[][] = []
+    const pending = new Map<number, Promise<void>>()
 
-        for (const promise of state?.promises ?? []) {
-          promises.add(promise)
-          promise
-            .then(() => {
-              promises.delete(promise)
-              refresh()
-            })
-            .catch((error) => {
-              console.error(
-                '[prosemirror-highlight] Error resolving parser:',
-                error,
-              )
-              promises.delete(promise)
-            })
-        }
-      }
-
-      check()
-
-      return {
-        update: () => {
-          check()
-        },
-      }
-    },
-    props: {
-      decorations(this, state) {
-        return this.getState(state)?.decorations
-      },
-    },
-  })
-}
-
-function calculateDecoration(
-  doc: ProseMirrorNode,
-  parser: Parser,
-  nodeTypes: string[],
-  languageExtractor: LanguageExtractor,
-  cache: DecorationCache,
-): [DecorationSet | undefined, Promise<void>[]] {
-  const allDecorations: Decoration[][] = []
-  const promises: Promise<void>[] = []
-  const nodes = collectCodeBlocks(doc, nodeTypes)
-
-  try {
-    for (const [node, pos] of nodes) {
-      const language = languageExtractor(node)
-      const cached = cache.get(pos)
-
-      if (cached) {
-        const [_, decorations] = cached
-        if (decorations.length > 0) {
-          allDecorations.push(decorations)
-        }
-      } else {
+    for (const [node, pos] of targets) {
+      try {
         const parsed = parser({
           content: node.textContent,
-          language: language || undefined,
+          language: languageExtractor(node) || undefined,
           pos,
           size: node.nodeSize,
         })
-        if (parsed && Array.isArray(parsed)) {
-          cache.set(pos, node, parsed)
-          if (parsed.length > 0) {
-            allDecorations.push(parsed)
-          }
+        if (Array.isArray(parsed)) {
+          added.push(parsed)
         } else if (parsed instanceof Promise) {
-          cache.remove(pos)
-          promises.push(parsed)
+          pending.set(pos, parsed)
         } else {
           console.error(
             `[prosemirror-highlight] Invalid parser result:`,
             parsed,
           )
         }
+      } catch (error) {
+        console.error(
+          `[prosemirror-highlight] Error parsing code blocks:`,
+          error,
+        )
       }
     }
-  } catch (error) {
-    console.error(`[prosemirror-highlight] Error parsing code blocks:`, error)
+
+    return { decorations: decorations.add(doc, added.flat()), pending }
   }
 
-  const decorationSet =
-    allDecorations.length > 0
-      ? DecorationSet.create(doc, allDecorations.flat())
-      : undefined
-  return [decorationSet, promises]
-}
+  return new Plugin<HighlightPluginState>({
+    key,
+    state: {
+      init(_, instance) {
+        const doc = instance.doc
+        const targets = findTargets(doc, 0, doc.content.size)
+        return parseTargets(doc, targets, DecorationSet.empty)
+      },
+      apply: (tr, value) => {
+        if (!tr.docChanged && !tr.getMeta(REFRESH_META)) {
+          return value
+        }
 
-function collectCodeBlocks(
-  doc: ProseMirrorNode,
-  nodeTypes: string[],
-): Array<[node: ProseMirrorNode, pos: number]> {
-  const nodes: Array<[node: ProseMirrorNode, pos: number]> = []
-  doc.descendants((node, pos) => {
-    if (node.type.inlineContent && nodeTypes.includes(node.type.name)) {
-      nodes.push([node, pos])
-      return false
-    }
+        const doc = tr.doc
+        const range = findChangedRange(tr.before, doc)
+        let decorations = value.decorations
+        let targets: NodeWithPos[] = []
+        let map = StepMap.empty
+
+        if (range) {
+          // Map the set through one replacement of the changed range. This
+          // removes every decoration in the range. `tr.mapping` keeps some of
+          // them, and `DecorationSet.map` can return a wrong position for a
+          // mapping with several step maps.
+          const { from, oldTo, newTo } = range
+          map = new StepMap([from, oldTo - from, newTo - from])
+          decorations = decorations.map(new Mapping([map]), doc)
+          targets = findTargets(doc, from, newTo)
+        }
+
+        // Parse every pending node again: its highlighter may be ready now. A
+        // pending node in the changed range maps as deleted. `findTargets`
+        // already returned it if it still exists.
+        for (const oldPos of value.pending.keys()) {
+          const { deleted, pos } = map.mapResult(oldPos, 1)
+          if (!deleted) {
+            targets.push([doc.nodeAt(pos)!, pos])
+          }
+        }
+
+        return parseTargets(doc, targets, decorations)
+      },
+    },
+    view: (view) => {
+      const seen = new WeakSet<Promise<void>>()
+      let waiting = 0
+
+      // Refreshes the decorations when every promise has settled.
+      const settle = () => {
+        waiting--
+        if (waiting === 0 && !view.isDestroyed) {
+          view.dispatch(view.state.tr.setMeta(REFRESH_META, true))
+        }
+      }
+
+      const check = () => {
+        for (const promise of key.getState(view.state)!.pending.values()) {
+          if (seen.has(promise)) {
+            continue
+          }
+          seen.add(promise)
+          waiting++
+          promise.then(settle, (error) => {
+            console.error(
+              '[prosemirror-highlight] Error resolving parser:',
+              error,
+            )
+            settle()
+          })
+        }
+      }
+
+      check()
+
+      return { update: check }
+    },
+    props: {
+      decorations(this, state) {
+        return this.getState(state)!.decorations
+      },
+    },
   })
-  return nodes
 }
