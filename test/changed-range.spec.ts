@@ -1,10 +1,36 @@
+import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import { EditorState, type Transaction } from 'prosemirror-state'
+import { Step, StepMap, StepResult } from 'prosemirror-transform'
 import { describe, expect, it } from 'vitest'
 
 import { schema } from '../playground/schema'
 import { findChangedRanges } from '../src/changed-range'
 
-import { setupNodes } from './helpers'
+import { inlineSchema, setupNodes } from './helpers'
+
+/**
+ * A step that replaces the whole document and has no step map.
+ */
+class SetDocStep extends Step {
+  constructor(readonly doc: ProseMirrorNode) {
+    super()
+  }
+  override apply() {
+    return StepResult.ok(this.doc)
+  }
+  override getMap() {
+    return StepMap.empty
+  }
+  override invert(doc: ProseMirrorNode) {
+    return new SetDocStep(doc)
+  }
+  override map() {
+    return this
+  }
+  override toJSON() {
+    return { stepType: 'setDoc' }
+  }
+}
 
 describe('findChangedRanges', () => {
   const nodes = setupNodes(schema)
@@ -47,6 +73,49 @@ describe('findChangedRanges', () => {
     ])
   })
 
+  it('covers the paragraph of an inline node with a changed attribute or node mark', () => {
+    const inlineNodes = setupNodes(inlineSchema)
+    const inlineCode = inlineSchema.nodes.inline_code.createChecked(
+      { language: 'js' },
+      inlineSchema.text('a 1'),
+    )
+    // Positions: paragraph 0-11, inline node 3-8
+    const base = inlineNodes.doc([
+      inlineNodes.paragraph([
+        inlineNodes.text('ab'),
+        inlineCode,
+        inlineNodes.text('cd'),
+      ]),
+    ])
+    expect(run((tr) => tr.setNodeAttribute(3, 'language', 'py'), base)).toEqual(
+      [{ oldFrom: 0, oldTo: 11, newFrom: 0, newTo: 11 }],
+    )
+    const strong = inlineSchema.marks.strong.create()
+    expect(run((tr) => tr.addNodeMark(3, strong), base)).toEqual([
+      { oldFrom: 0, oldTo: 11, newFrom: 0, newTo: 11 },
+    ])
+  })
+
+  it('covers the textblocks of a mark change', () => {
+    expect(
+      run((tr) => tr.addMark(2, 11, schema.marks.strong.create())),
+    ).toEqual([
+      { oldFrom: 0, oldTo: 4, newFrom: 0, newTo: 4 },
+      { oldFrom: 9, oldTo: 13, newFrom: 9, newTo: 13 },
+    ])
+  })
+
+  it('covers a change from a step without a step map', () => {
+    const after = nodes.doc([
+      nodes.paragraph([nodes.text('ab')]),
+      nodes.codeBlock('js', 'a 11'),
+      nodes.paragraph([nodes.text('cd')]),
+    ])
+    expect(run((tr) => tr.step(new SetDocStep(after)))).toEqual([
+      { oldFrom: 4, oldTo: 9, newFrom: 4, newTo: 10 },
+    ])
+  })
+
   it('covers an inserted node and nothing else', () => {
     expect(run((tr) => tr.insert(4, nodes.codeBlock('py', 'b')))).toEqual([
       { oldFrom: 4, oldTo: 4, newFrom: 4, newTo: 7 },
@@ -65,6 +134,22 @@ describe('findChangedRanges', () => {
       { oldFrom: 0, oldTo: 4, newFrom: 0, newTo: 5 },
       { oldFrom: 9, oldTo: 13, newFrom: 10, newTo: 15 },
     ])
+  })
+
+  it('merges two changes in one textblock', () => {
+    expect(run((tr) => tr.insertText('x', 5).insertText('y', 8))).toEqual([
+      { oldFrom: 4, oldTo: 9, newFrom: 4, newTo: 11 },
+    ])
+  })
+
+  it('merges two inserted nodes that touch', () => {
+    expect(
+      run((tr) => {
+        return tr
+          .insert(4, nodes.codeBlock('py', 'b'))
+          .insert(7, nodes.codeBlock('py', 'c'))
+      }),
+    ).toEqual([{ oldFrom: 4, oldTo: 4, newFrom: 4, newTo: 10 }])
   })
 
   it('merges the ranges of two neighboring textblocks', () => {

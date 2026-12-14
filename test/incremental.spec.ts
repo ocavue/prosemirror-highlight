@@ -470,6 +470,20 @@ describe('random transactions', () => {
         tr.setNodeMarkup(pos, schema.nodes.paragraph)
       }
     },
+    function setLanguage(tr, random) {
+      const [node, pos] = random.pick(findTextblocks(tr.doc))
+      if (node.type === schema.nodes.code_block) {
+        tr.setNodeAttribute(pos, 'language', random.pick(languages))
+      }
+    },
+    function setMark(tr, random) {
+      const { from, to } = randomRange(tr, random, 20)
+      if (random.next() < 0.5) {
+        tr.addMark(from, to, schema.marks.strong.create())
+      } else {
+        tr.removeMark(from, to, schema.marks.strong)
+      }
+    },
     function setBlockType(tr, random) {
       const { from, to } = randomRange(tr, random, 20)
       if (random.next() < 0.5) {
