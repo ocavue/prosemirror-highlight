@@ -1,5 +1,10 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import {
+  AddMarkStep,
+  AddNodeMarkStep,
+  AttrStep,
+  RemoveMarkStep,
+  RemoveNodeMarkStep,
   ReplaceAroundStep,
   StepMap,
   type Step,
@@ -27,11 +32,13 @@ export interface ChangedRange {
  * touch merge into one.
  */
 export function findChangedRanges(tr: Transform): ChangedRange[] {
-  const map = tr.steps.reduce((composed, step, i) => {
-    const before = tr.docs[i]
-    const after = tr.docs[i + 1] ?? tr.doc
-    return composed.compose(mapStep(step, tr.mapping.maps[i], before, after))
-  }, StepMap.empty)
+  const map = composeMaps(
+    tr.steps.map((step, i) => {
+      const before = tr.docs[i]
+      const after = tr.docs[i + 1] ?? tr.doc
+      return mapStep(step, tr.mapping.maps[i], before, after)
+    }),
+  )
 
   const ranges: ChangedRange[] = []
   map.forEach((oldFrom, oldTo, newFrom, newTo) => {
@@ -40,6 +47,21 @@ export function findChangedRanges(tr: Transform): ChangedRange[] {
     }
   })
   return widenRanges(tr.before, tr.doc, ranges)
+}
+
+/**
+ * Composes the step maps in pairs. A left fold costs quadratic time in the
+ * number of steps.
+ */
+function composeMaps(maps: StepMap[]): StepMap {
+  while (maps.length > 1) {
+    const pairs: StepMap[] = []
+    for (let i = 0; i < maps.length; i += 2) {
+      pairs.push(i + 1 < maps.length ? maps[i].compose(maps[i + 1]) : maps[i])
+    }
+    maps = pairs
+  }
+  return maps[0] ?? StepMap.empty
 }
 
 /**
@@ -59,11 +81,25 @@ function mapStep(
     return new StepMap([step.from, size, size + added])
   }
 
+  if (step instanceof AddMarkStep || step instanceof RemoveMarkStep) {
+    const size = step.to - step.from
+    return new StepMap([step.from, size, size])
+  }
+
+  if (
+    step instanceof AttrStep ||
+    step instanceof AddNodeMarkStep ||
+    step instanceof RemoveNodeMarkStep
+  ) {
+    const size = before.nodeAt(step.pos)!.nodeSize
+    return new StepMap([step.pos, size, size])
+  }
+
   let hasRanges = false
   map.forEach(() => {
     hasRanges = true
   })
-  // A step such as `AttrStep` changes the document without a step map.
+  // A custom step can change the document without a step map.
   return hasRanges ? map : diffDocs(before, after)
 }
 
@@ -77,10 +113,7 @@ function diffDocs(before: ProseMirrorNode, after: ProseMirrorNode): StepMap {
   if (start == null || end == null) {
     return StepMap.empty
   }
-  // The common prefix and the common suffix overlap when the changed content
-  // repeats its neighbor.
-  const overlap = Math.max(0, start - Math.min(end.a, end.b))
-  return new StepMap([start, end.a + overlap - start, end.b + overlap - start])
+  return new StepMap([start, end.a - start, end.b - start])
 }
 
 /**
@@ -93,6 +126,8 @@ function widenRanges(
   ranges: ChangedRange[],
 ): ChangedRange[] {
   const result: ChangedRange[] = []
+  const findOldBoundary = createBoundaryFinder(oldDoc)
+  const findNewBoundary = createBoundaryFinder(newDoc)
 
   for (let i = 0; i < ranges.length; i++) {
     const range = { ...ranges[i] }
@@ -102,8 +137,8 @@ function widenRanges(
     // neighbor. Then the two ranges merge.
     while (true) {
       const shift = Math.max(
-        range.oldFrom - findTextblockBoundary(oldDoc, range.oldFrom, -1),
-        range.newFrom - findTextblockBoundary(newDoc, range.newFrom, -1),
+        range.oldFrom - findOldBoundary(range.oldFrom, -1),
+        range.newFrom - findNewBoundary(range.newFrom, -1),
       )
       if (shift === 0) {
         break
@@ -113,6 +148,8 @@ function widenRanges(
         result.pop()
         range.oldFrom = prev.oldFrom
         range.newFrom = prev.newFrom
+        // `prev` starts at a textblock boundary in both documents.
+        break
       } else {
         range.oldFrom -= shift
         range.newFrom -= shift
@@ -121,8 +158,8 @@ function widenRanges(
 
     while (true) {
       const shift = Math.max(
-        findTextblockBoundary(oldDoc, range.oldTo, 1) - range.oldTo,
-        findTextblockBoundary(newDoc, range.newTo, 1) - range.newTo,
+        findOldBoundary(range.oldTo, 1) - range.oldTo,
+        findNewBoundary(range.newTo, 1) - range.newTo,
       )
       if (shift === 0) {
         break
@@ -169,4 +206,34 @@ function findTextblockBoundary(
     }
   }
   return pos
+}
+
+/**
+ * Returns `findTextblockBoundary` for one document. It keeps a cursor over the
+ * top-level nodes, so that a run of increasing positions costs one pass.
+ */
+function createBoundaryFinder(doc: ProseMirrorNode) {
+  let index = 0
+  let offset = 0
+  return (pos: number, side: -1 | 1): number => {
+    while (index > 0 && offset >= pos) {
+      index--
+      offset -= doc.child(index).nodeSize
+    }
+    while (
+      index < doc.childCount &&
+      offset + doc.child(index).nodeSize <= pos
+    ) {
+      offset += doc.child(index).nodeSize
+      index++
+    }
+    if (index === doc.childCount || pos <= offset) {
+      return pos
+    }
+    const child = doc.child(index)
+    if (child.inlineContent) {
+      return side < 0 ? offset : offset + child.nodeSize
+    }
+    return offset + 1 + findTextblockBoundary(child, pos - offset - 1, side)
+  }
 }
