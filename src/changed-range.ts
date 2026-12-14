@@ -113,7 +113,10 @@ function diffDocs(before: ProseMirrorNode, after: ProseMirrorNode): StepMap {
   if (start == null || end == null) {
     return StepMap.empty
   }
-  return new StepMap([start, end.a - start, end.b - start])
+  // The common prefix and the common suffix overlap when the changed content
+  // repeats its neighbor.
+  const overlap = Math.max(0, start - Math.min(end.a, end.b))
+  return new StepMap([start, end.a + overlap - start, end.b + overlap - start])
 }
 
 /**
@@ -199,7 +202,7 @@ function findTextblockBoundary(
   side: -1 | 1,
 ): number {
   const $pos = doc.resolve(pos)
-  // Depth 0 is the document, which has no position before or after it.
+  // Depth 0 is `doc` itself, which has no position before or after it.
   for (let depth = 1; depth <= $pos.depth; depth++) {
     if ($pos.node(depth).inlineContent) {
       return side < 0 ? $pos.before(depth) : $pos.after(depth)
@@ -209,8 +212,9 @@ function findTextblockBoundary(
 }
 
 /**
- * Returns `findTextblockBoundary` for one document. It keeps a cursor over the
- * top-level nodes, so that a run of increasing positions costs one pass.
+ * Returns a function that finds the textblock boundary around a position in
+ * one document. It keeps a cursor over the top-level nodes, so that a run of
+ * increasing positions costs one pass.
  */
 function createBoundaryFinder(doc: ProseMirrorNode) {
   let index = 0
