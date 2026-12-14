@@ -11,6 +11,8 @@ import {
   type Transform,
 } from 'prosemirror-transform'
 
+import { composeStepMaps } from './compose-step-maps'
+
 /**
  * A range that a transform changed. `oldFrom` and `oldTo` are positions in
  * the document before the transform, and `newFrom` and `newTo` are positions
@@ -32,7 +34,7 @@ export interface ChangedRange {
  * touch merge into one.
  */
 export function findChangedRanges(tr: Transform): ChangedRange[] {
-  const map = composeMaps(
+  const map = composeStepMaps(
     tr.steps.map((step, i) => {
       const before = tr.docs[i]
       const after = tr.docs[i + 1] ?? tr.doc
@@ -47,21 +49,6 @@ export function findChangedRanges(tr: Transform): ChangedRange[] {
     }
   })
   return widenRanges(tr.before, tr.doc, ranges)
-}
-
-/**
- * Composes the step maps in pairs. A left fold costs quadratic time in the
- * number of steps.
- */
-function composeMaps(maps: StepMap[]): StepMap {
-  while (maps.length > 1) {
-    const pairs: StepMap[] = []
-    for (let i = 0; i < maps.length; i += 2) {
-      pairs.push(i + 1 < maps.length ? maps[i].compose(maps[i + 1]) : maps[i])
-    }
-    maps = pairs
-  }
-  return maps[0] ?? StepMap.empty
 }
 
 /**
