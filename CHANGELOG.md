@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/ocavue/prosemirror-highlight/compare/v0.17.0...v0.18.0) (2026-12-14)
+
+
+### Features
+
+* parse only the changed ranges ([#169](https://github.com/ocavue/prosemirror-highlight/issues/169)) ([bbd9c81](https://github.com/ocavue/prosemirror-highlight/commit/bbd9c818f7799036c09fcef664c0a1406e49aecc))
+
 ## [0.17.0](https://github.com/ocavue/prosemirror-highlight/compare/v0.16.0...v0.17.0) (2026-12-11)
 
 
