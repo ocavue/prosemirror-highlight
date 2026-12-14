@@ -1,55 +1,91 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
+import {
+  ReplaceAroundStep,
+  StepMap,
+  type Step,
+  type Transform,
+} from 'prosemirror-transform'
 
-/**
- * The range that differs between two documents. The content before `from` is
- * the same in both documents, and so is the content after `oldTo` in the old
- * document and after `newTo` in the new document.
- */
+import { composeStepMaps } from './compose-step-maps'
+
 export interface ChangedRange {
-  from: number
+  oldFrom: number
   oldTo: number
+  newFrom: number
   newTo: number
 }
 
-/**
- * Returns the range that differs between two documents, or `undefined` if the
- * documents are equal.
- *
- * An end of the range that falls inside a textblock moves out to the boundary
- * of that textblock, so that a decoration inside a textblock is either fully
- * inside the range or fully outside of it.
- */
-export function findChangedRange(
-  oldDoc: ProseMirrorNode,
-  newDoc: ProseMirrorNode,
-): ChangedRange | undefined {
-  const start = oldDoc.content.findDiffStart(newDoc.content)
-  const end = oldDoc.content.findDiffEnd(newDoc.content)
-  if (start == null || end == null) {
-    return
-  }
+export function findChangedRanges(tr: Transform): ChangedRange[] {
+  const map = composeStepMaps(
+    tr.steps.map((step, i) => {
+      const before = tr.docs[i]
+      const after = tr.docs[i + 1] ?? tr.doc
+      return mapStep(step, tr.mapping.maps[i], before, after)
+    }),
+  )
 
-  // The common prefix and the common suffix overlap when the changed content
-  // repeats its neighbor, for example when "a" is inserted next to an "a".
-  const overlap = Math.max(0, start - Math.min(end.a, end.b))
-  const from = findTextblockBoundary(oldDoc, start, -1)
-  const oldTo = findTextblockBoundary(oldDoc, end.a + overlap, 1)
-  return { from, oldTo, newTo: oldTo + end.b - end.a }
+  const result: ChangedRange[] = []
+  map.forEach((rawOldFrom, rawOldTo, rawNewFrom, rawNewTo) => {
+    if (rawOldFrom === rawOldTo && rawNewFrom === rawNewTo) {
+      return
+    }
+    let oldFrom = findTextblockBoundary(tr.before, rawOldFrom, -1)
+    let oldTo = findTextblockBoundary(tr.before, rawOldTo, 1)
+    let newFrom = findTextblockBoundary(tr.doc, rawNewFrom, -1)
+    let newTo = findTextblockBoundary(tr.doc, rawNewTo, 1)
+    while (
+      result.length > 0 &&
+      (oldFrom <= result.at(-1)!.oldTo || newFrom <= result.at(-1)!.newTo)
+    ) {
+      const prev = result.pop()!
+      oldFrom = Math.min(prev.oldFrom, oldFrom)
+      newFrom = Math.min(prev.newFrom, newFrom)
+      oldTo = Math.max(prev.oldTo, oldTo)
+      newTo = Math.max(prev.newTo, newTo)
+    }
+    result.push({ oldFrom, oldTo, newFrom, newTo })
+  })
+  return result
 }
 
-/**
- * Returns the start (`side` -1) or the end (`side` 1) of the textblock around
- * the position, or the position itself if it is not inside a textblock. The
- * textblock is the outermost node with inline content, so that an inline node
- * with its own inline content counts as part of its paragraph.
- */
+function mapStep(
+  step: Step,
+  map: StepMap,
+  before: ProseMirrorNode,
+  after: ProseMirrorNode,
+): StepMap {
+  if (step instanceof ReplaceAroundStep) {
+    const size = step.to - step.from
+    return new StepMap([
+      step.from,
+      size,
+      size + after.content.size - before.content.size,
+    ])
+  }
+
+  let hasRanges = false
+  map.forEach(() => {
+    hasRanges = true
+  })
+  return hasRanges ? map : diffDocs(before, after)
+}
+
+function diffDocs(before: ProseMirrorNode, after: ProseMirrorNode): StepMap {
+  const start = before.content.findDiffStart(after.content)
+  const end = before.content.findDiffEnd(after.content)
+  if (start == null || end == null) {
+    return StepMap.empty
+  }
+  const overlap = Math.max(0, start - Math.min(end.a, end.b))
+  return new StepMap([start, end.a + overlap - start, end.b + overlap - start])
+}
+
 function findTextblockBoundary(
   doc: ProseMirrorNode,
   pos: number,
   side: -1 | 1,
 ): number {
   const $pos = doc.resolve(pos)
-  // Depth 0 is the document, which has no position before or after it.
   for (let depth = 1; depth <= $pos.depth; depth++) {
     if ($pos.node(depth).inlineContent) {
       return side < 0 ? $pos.before(depth) : $pos.after(depth)

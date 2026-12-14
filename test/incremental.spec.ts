@@ -142,6 +142,15 @@ describe('incremental updates', () => {
     expect(t.decorations()).toEqual(t.fresh())
   })
 
+  it('parses only the code blocks that change in a transaction', () => {
+    const t = setup(doc)
+    expect(t.apply((tr) => tr.insertText('x', 31).insertText('y', 5))).toEqual([
+      'yconst a',
+      'b 2 x',
+    ])
+    expect(t.decorations()).toEqual(t.fresh())
+  })
+
   it('can split a code block inside a word', () => {
     const t = setup(doc)
     expect(t.apply((tr) => tr.split(7))).toEqual(['co', 'nst a'])
@@ -459,6 +468,20 @@ describe('random transactions', () => {
         tr.setNodeMarkup(pos, schema.nodes.code_block, { language })
       } else {
         tr.setNodeMarkup(pos, schema.nodes.paragraph)
+      }
+    },
+    function setLanguage(tr, random) {
+      const [node, pos] = random.pick(findTextblocks(tr.doc))
+      if (node.type === schema.nodes.code_block) {
+        tr.setNodeAttribute(pos, 'language', random.pick(languages))
+      }
+    },
+    function setMark(tr, random) {
+      const { from, to } = randomRange(tr, random, 20)
+      if (random.next() < 0.5) {
+        tr.addMark(from, to, schema.marks.strong.create())
+      } else {
+        tr.removeMark(from, to, schema.marks.strong)
       }
     },
     function setBlockType(tr, random) {

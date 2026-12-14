@@ -3,7 +3,7 @@ import { Plugin, PluginKey } from 'prosemirror-state'
 import { Mapping, StepMap } from 'prosemirror-transform'
 import { type Decoration, DecorationSet } from 'prosemirror-view'
 
-import { findChangedRange } from './changed-range'
+import { findChangedRanges } from './changed-range'
 import type { LanguageExtractor, Parser } from './types'
 
 /**
@@ -126,27 +126,31 @@ export function createHighlightPlugin({
         }
 
         const doc = tr.doc
-        const range = findChangedRange(tr.before, doc)
-        let decorations = value.decorations
-        let targets: NodeWithPos[] = []
-        let map = StepMap.empty
-
-        if (range) {
-          // Map the set through one replacement of the changed range. This
-          // removes every decoration in the range. `tr.mapping` keeps some of
-          // them, and `DecorationSet.map` can return a wrong position for a
-          // mapping with several step maps.
-          const { from, oldTo, newTo } = range
-          map = new StepMap([from, oldTo - from, newTo - from])
-          decorations = decorations.map(new Mapping([map]), doc)
-          targets = findTargets(doc, from, newTo)
-        }
+        const ranges = findChangedRanges(tr)
+        // One step map for each changed range, from left to right. Each one
+        // replaces its range, which removes every decoration in it.
+        // `tr.mapping` keeps some of them. `DecorationSet.map` can return a
+        // wrong position for a step map with several ranges, and for a step
+        // map that replaces the start of a node that an earlier one changed.
+        const mapping = new Mapping(
+          ranges.map((range) => {
+            return new StepMap([
+              range.newFrom,
+              range.oldTo - range.oldFrom,
+              range.newTo - range.newFrom,
+            ])
+          }),
+        )
+        const decorations = value.decorations.map(mapping, doc)
+        const targets = ranges.flatMap((range) => {
+          return findTargets(doc, range.newFrom, range.newTo)
+        })
 
         // Parse every pending node again: its highlighter may be ready now. A
-        // pending node in the changed range maps as deleted. `findTargets`
+        // pending node in a changed range maps as deleted. `findTargets`
         // already returned it if it still exists.
         for (const oldPos of value.pending.keys()) {
-          const { deleted, pos } = map.mapResult(oldPos, 1)
+          const { deleted, pos } = mapping.mapResult(oldPos, 1)
           if (!deleted) {
             targets.push([doc.nodeAt(pos)!, pos])
           }
