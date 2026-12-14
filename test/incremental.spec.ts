@@ -142,6 +142,15 @@ describe('incremental updates', () => {
     expect(t.decorations()).toEqual(t.fresh())
   })
 
+  it('parses only the code blocks that change in a transaction', () => {
+    const t = setup(doc)
+    expect(t.apply((tr) => tr.insertText('x', 31).insertText('y', 5))).toEqual([
+      'yconst a',
+      'b 2 x',
+    ])
+    expect(t.decorations()).toEqual(t.fresh())
+  })
+
   it('can split a code block inside a word', () => {
     const t = setup(doc)
     expect(t.apply((tr) => tr.split(7))).toEqual(['co', 'nst a'])
