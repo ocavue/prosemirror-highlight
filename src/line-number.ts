@@ -41,6 +41,6 @@ export function createLineStartWidget(
 function createLineStartSpan(lineNumber: number) {
   const span = document.createElement('span')
   span.className = 'line-number'
-  span.textContent = lineNumber.toString()
+  span.textContent = String(lineNumber)
   return span
 }
