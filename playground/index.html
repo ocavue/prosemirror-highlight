@@ -2,138 +2,198 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ProseMirror Highlight</title>
-    <link rel="stylesheet" href="https://prosemirror.net/css/editor.css" />
+    <title>prosemirror-highlight — Syntax through a prism</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600&family=JetBrains+Mono:ital,wght@0,400;0,500;1,400&display=swap"
       rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/water.css@2/out/water.css"
-    />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.30.0/themes/prism.css"
     />
     <link rel="stylesheet" href="line-number.css" />
-
-    <style>
-      :root {
-        --sh-class: #2d5e9d;
-        --sh-identifier: #354150;
-        --sh-sign: #8996a3;
-        --sh-property: #0550ae;
-        --sh-entity: #249a97;
-        --sh-jsxliterals: #6266d1;
-        --sh-string: #00a99a;
-        --sh-keyword: #f47067;
-        --sh-comment: #a19595;
-      }
-
-      .tok-keyword {
-        color: #708;
-      }
-      .tok-atom {
-        color: #219;
-      }
-      .tok-number {
-        color: #164;
-      }
-      .tok-definition {
-        color: #00f;
-      }
-      .tok-variableName {
-        color: #30a;
-      }
-      .tok-typeName {
-        color: #085;
-      }
-      .tok-comment {
-        color: #940;
-      }
-      .tok-string {
-        color: #a11;
-      }
-      .tok-meta {
-        color: #555;
-      }
-      .tok-regexp {
-        color: #e40;
-      }
-      .tok-tagName {
-        color: #170;
-      }
-      .tok-attributeName {
-        color: #00c;
-      }
-      .tok-attributeValue {
-        color: #a11;
-      }
-      .tok-propertyName {
-        color: #00c;
-      }
-      .tok-operator {
-        color: #708;
-      }
-      .tok-punctuation {
-        color: #999;
-      }
-      .tok-bool {
-        color: #219;
-      }
-
-      body {
-        margin-bottom: 128px;
-      }
-
-      body .editor {
-        margin-top: 64px;
-        padding: 16px;
-        padding-bottom: 24px;
-        border-color: rgb(0 0 0 / 0.05);
-        box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
-        border-width: 1px;
-        border-radius: 12px;
-        min-height: 64px;
-        background-color: transparent;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        body .editor {
-          border-color: rgb(255 255 255 / 0.1);
-        }
-      }
-
-      body .ProseMirror pre {
-        margin: 0;
-        padding: 0;
-      }
-
-      body .ProseMirror h2 {
-        margin-bottom: 16px;
-      }
-
-      body .ProseMirror pre code {
-        --background: #f8f8f8;
-        color: var(--prosemirror-highlight, inherit);
-        background-color: var(
-          --prosemirror-highlight-bg,
-          var(--background, inherit)
-        );
-      }
-    </style>
+    <link rel="stylesheet" href="styles.css" />
   </head>
 
   <body>
-    <h1>
-      <a href="https://github.com/ocavue/prosemirror-highlight">
-        <span>ProseMirror Highlight</span>
-      </a>
-    </h1>
-    <p>
-      Highlight your <a href="https://prosemirror.net">ProseMirror</a> code
-      blocks with any syntax highlighter you like!
-    </p>
-    <div id="container"></div>
+    <div class="film-grain" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="site-header-inner">
+        <a class="brand" href="#">
+          <svg
+            class="brand-mark"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path d="M12 3.5L21 19.5H3L12 3.5Z" stroke-linejoin="round" />
+          </svg>
+          <span>prosemirror-highlight</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary">
+          <a href="#workbench">Workbench</a>
+          <a href="#specimens">All 7 Adapters</a>
+          <a
+            href="https://github.com/ocavue/prosemirror-highlight"
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <section class="hero" id="hero">
+      <canvas class="hero-canvas" id="prism-canvas" aria-hidden="true"></canvas>
+
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <span class="hero-eyebrow">ProseMirror · Decoration Plugin</span>
+          <h1 class="hero-title">Light in.<br />Tokens out.</h1>
+          <p class="hero-subtitle">
+            Plain monochrome code enters one lightweight ProseMirror plugin and
+            leaves as colored syntax tokens—powered by whichever highlighter you
+            bring.
+          </p>
+          <div class="hero-actions">
+            <a class="btn-neutral-primary" href="#workbench">
+              <span>Try the 7 highlighters</span>
+              <span aria-hidden="true">↓</span>
+            </a>
+            <button
+              type="button"
+              class="install-cmd"
+              id="install-copy-btn"
+              aria-label="Copy install command"
+            >
+              <span>npm i prosemirror-highlight</span>
+              <span class="install-cmd-copy" id="install-copy-label">Copy</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-optical-bar">
+        <div class="optical-equation" aria-hidden="true">
+          <span class="optical-mono-sample"
+            >createHighlightPlugin({ parser })</span
+          >
+          <span class="optical-arrow">→ △ →</span>
+          <span class="optical-token-sample"
+            ><span class="ot-fn">createHighlightPlugin</span
+            ><span class="ot-punc">({ </span><span class="ot-key">parser</span
+            ><span class="ot-punc"> })</span></span
+          >
+        </div>
+        <span class="hero-hint">Move pointer to refract the beam</span>
+      </div>
+    </section>
+
+    <main class="page-main">
+      <section class="workbench-section" id="workbench">
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">01 · Optical Workbench</p>
+            <h2 class="section-title">One editor, seven highlighters</h2>
+          </div>
+          <p class="section-desc">
+            Switch adapters to recolor the same live ProseMirror document in
+            place. Edit the code freely—your changes stay intact across
+            switches.
+          </p>
+        </div>
+
+        <div
+          class="switcher-rail"
+          id="highlighter-switcher"
+          role="tablist"
+          aria-label="Syntax highlighters"
+        ></div>
+
+        <div class="workbench-frame">
+          <div
+            class="workbench-sweep"
+            id="workbench-sweep"
+            aria-hidden="true"
+          ></div>
+          <div class="workbench-bar">
+            <div class="workbench-meta">
+              <span
+                class="workbench-active-name"
+                id="workbench-active-name"
+              ></span>
+              <span class="workbench-import" id="workbench-import"></span>
+            </div>
+            <div class="workbench-controls">
+              <button
+                type="button"
+                class="workbench-pill-btn"
+                id="btn-load-shared"
+                aria-pressed="true"
+              >
+                Shared sample
+              </button>
+              <button
+                type="button"
+                class="workbench-pill-btn"
+                id="btn-load-adapter"
+                aria-pressed="false"
+              >
+                Adapter source
+              </button>
+              <span class="workbench-status">
+                <span class="workbench-status-dot" aria-hidden="true"></span>
+                <span>Live · TypeScript</span>
+              </span>
+            </div>
+          </div>
+          <div
+            class="workbench-editor-mount editor"
+            id="workbench-editor"
+            spellcheck="false"
+          ></div>
+        </div>
+      </section>
+
+      <section class="specimens-section" id="specimens">
+        <div class="section-header">
+          <div>
+            <p class="section-kicker">02 · Live Specimens</p>
+            <h2 class="section-title">Every adapter, editable</h2>
+          </div>
+          <p class="section-desc">
+            Each specimen below is an independent ProseMirror instance running
+            the exact adapter code it displays.
+          </p>
+        </div>
+
+        <div class="specimens-list" id="specimens-list"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <span
+          >prosemirror-highlight · Zero-mutation ProseMirror decorations</span
+        >
+        <div class="site-footer-links">
+          <a
+            href="https://github.com/ocavue/prosemirror-highlight"
+            target="_blank"
+            rel="noreferrer"
+          >
+            GitHub
+          </a>
+          <a href="https://prosemirror.net" target="_blank" rel="noreferrer">
+            ProseMirror
+          </a>
+        </div>
+      </div>
+    </footer>
+
     <script type="module" src="/main.ts" defer></script>
   </body>
 </html>

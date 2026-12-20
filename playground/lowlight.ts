@@ -1,4 +1,4 @@
-import 'highlight.js/styles/default.css'
+import 'highlight.js/styles/github-dark.css'
 
 import { common, createLowlight } from 'lowlight'
 import { createHighlightPlugin } from 'prosemirror-highlight'

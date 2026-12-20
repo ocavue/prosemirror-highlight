@@ -1,14 +1,14 @@
 import { createHighlighter } from '@pierre/highlights/core'
 import typescript from '@pierre/highlights/langs/typescript'
-import pierreLight from '@pierre/highlights/themes/pierre-light'
+import pierreDark from '@pierre/highlights/themes/pierre-dark'
 import { createHighlightPlugin, withLineNumbers } from 'prosemirror-highlight'
 import { createParser } from 'prosemirror-highlight/pierre-highlights'
 
 const highlighter = await createHighlighter({
-  themes: [pierreLight],
+  themes: [pierreDark],
   langs: [typescript],
 })
 const parser = withLineNumbers(
-  createParser(highlighter, { theme: 'pierre-light' }),
+  createParser(highlighter, { theme: 'pierre-dark' }),
 )
 export const pierreHighlightsPlugin = createHighlightPlugin({ parser })
