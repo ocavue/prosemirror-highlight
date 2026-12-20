@@ -224,7 +224,7 @@ export const sugarHighPlugin = createHighlightPlugin({ parser })
 
 </details>
 
-### With [Highlights] (from Pierre)
+### With [@pierre/highlights]
 
 <details>
 <summary>Static loading of a fixed set of languages</summary>
@@ -262,7 +262,7 @@ export const pierreHighlightsPlugin = createHighlightPlugin({ parser })
 </details>
 
 <details>
-<summary>Multiple themes</summary>
+<summary>Light and dark themes</summary>
 
 ```ts
 import { createHighlighter } from '@pierre/highlights/core'
@@ -284,7 +284,17 @@ export const pierreHighlightsPlugin = createHighlightPlugin({ parser })
 
 </details>
 
-The `--prosemirror-highlight` and `--prosemirror-highlight-bg` CSS variables are set to the `<pre>` element, in the same way as with Shiki. With `defaultColor: false`, the CSS variables of each theme are set instead.
+<details>
+<summary>Set code block background color based on theme</summary>
+
+```css
+.ProseMirror pre {
+  color: var(--prosemirror-highlight, inherit);
+  background-color: var(--prosemirror-highlight-bg, inherit);
+}
+```
+
+</details>
 
 ## Line Numbers
 
@@ -330,4 +340,4 @@ MIT
 [Lezer]: https://lezer.codemirror.net
 [Prism]: https://github.com/PrismJS/prism
 [Sugar high]: https://github.com/huozhi/sugar-high
-[Highlights]: https://diffs.com/docs#highlights
+[@pierre/highlights]: https://diffs.com/docs#highlights
