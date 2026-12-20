@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/ocavue/prosemirror-highlight/compare/v0.18.1...v0.19.0) (2026-12-20)
+
+
+### Features
+
+* **playground:** redesign homepage ([#175](https://github.com/ocavue/prosemirror-highlight/issues/175)) ([80f4896](https://github.com/ocavue/prosemirror-highlight/commit/80f4896f44f6a7d7443dd5ce89a1516c6eb3fe79))
+
 ## [0.18.1](https://github.com/ocavue/prosemirror-highlight/compare/v0.18.0...v0.18.1) (2026-12-20)
 
 
