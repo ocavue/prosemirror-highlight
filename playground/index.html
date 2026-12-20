@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>prosemirror-highlight — Neo-Brutalist Playground</title>
+    <title>prosemirror-highlight — Playground</title>
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./line-number.css" />
   </head>
@@ -18,7 +18,7 @@
 
         <nav class="nav-actions" aria-label="Primary navigation">
           <a class="nav-btn" href="#workbench">01 Workbench</a>
-          <a class="nav-btn" href="#specimens">02 All 7 Editors</a>
+          <a class="nav-btn" href="#specimens">02 Live Examples</a>
           <a
             class="nav-btn nav-btn-dark"
             href="https://github.com/ocavue/prosemirror-highlight"
@@ -37,7 +37,7 @@
           <div>
             <div class="hero-stickers">
               <span class="sticker sticker-mint">ProseMirror Plugin</span>
-              <span class="sticker sticker-pink">Zero Doc Mutations</span>
+              <span class="sticker sticker-pink">Sync or Async Parsers</span>
             </div>
 
             <h1 class="hero-title">
@@ -47,9 +47,10 @@
             </h1>
 
             <p class="hero-desc">
-              Plug Shiki, Lowlight, Refractor, Sugar High, Lezer, or Pierre
-              Highlights straight into ProseMirror. Tokens render as inline
-              <code>Decoration</code> ranges while your document stays pure.
+              Highlight ProseMirror code blocks with any syntax highlighter you
+              like. Ships with 6 built-in adapters (Shiki, lowlight, refractor,
+              Sugar High, Lezer, and <code>@pierre/highlights</code>) plus
+              support for custom parsers and optional line numbers.
             </p>
 
             <div class="hero-cta-row">
@@ -68,23 +69,25 @@
             </div>
           </div>
 
-          <aside class="hero-window" aria-label="How it works">
-            <span class="window-stamp">7 Adapters!</span>
+          <aside class="hero-window" aria-label="How to use it">
+            <span class="window-stamp">6 Adapters!</span>
             <div class="window-bar">
               <div class="window-dots" aria-hidden="true">
                 <span class="window-dot"></span>
                 <span class="window-dot"></span>
                 <span class="window-dot"></span>
               </div>
-              <span>DECORATION_PIPELINE.TS</span>
+              <span>QUICK_START.TS</span>
             </div>
 
             <div class="pipeline-body">
               <div class="pipe-step pipe-step-1">
                 <span class="pipe-num">01</span>
                 <div>
-                  <p class="pipe-title">Collect Code Nodes</p>
-                  <p class="pipe-sub">Reads node.textContent at pos + 1</p>
+                  <p class="pipe-title">Pick Any Highlighter</p>
+                  <p class="pipe-sub">
+                    Use one of 6 built-in adapters or a custom Parser
+                  </p>
                 </div>
               </div>
 
@@ -93,8 +96,10 @@
               <div class="pipe-step pipe-step-2">
                 <span class="pipe-num">02</span>
                 <div>
-                  <p class="pipe-title">Run Any Parser</p>
-                  <p class="pipe-sub">Sync Decoration[] or async Promise</p>
+                  <p class="pipe-title">Load Eagerly or Lazily</p>
+                  <p class="pipe-sub">
+                    Any parser can return Decoration[] or a Promise to refresh
+                  </p>
                 </div>
               </div>
 
@@ -103,8 +108,11 @@
               <div class="pipe-step pipe-step-3">
                 <span class="pipe-num">03</span>
                 <div>
-                  <p class="pipe-title">Render Inline Tokens</p>
-                  <p class="pipe-sub">+ optional withLineNumbers() widgets</p>
+                  <p class="pipe-title">Add to ProseMirror</p>
+                  <p class="pipe-sub">
+                    createHighlightPlugin({ parser }) + optional
+                    withLineNumbers()
+                  </p>
                 </div>
               </div>
             </div>
@@ -119,15 +127,13 @@
           <span>★ REFRACTOR</span>
           <span>★ SUGAR HIGH</span>
           <span>★ LEZER</span>
-          <span>★ PIERRE HIGHLIGHTS</span>
-          <span>★ SHIKI (LAZY)</span>
+          <span>★ @PIERRE/HIGHLIGHTS</span>
           <span>★ SHIKI</span>
           <span>★ LOWLIGHT</span>
           <span>★ REFRACTOR</span>
           <span>★ SUGAR HIGH</span>
           <span>★ LEZER</span>
-          <span>★ PIERRE HIGHLIGHTS</span>
-          <span>★ SHIKI (LAZY)</span>
+          <span>★ @PIERRE/HIGHLIGHTS</span>
         </div>
       </div>
 
@@ -144,8 +150,9 @@
               <h2 class="section-title">Live Workbench</h2>
             </div>
             <p class="section-note">
-              Click any highlighter below to swap the active ProseMirror plugin
-              in place. Your edits stay intact across every switch.
+              Switch between all 6 built-in adapters (plus a lazy-loading Shiki
+              example) in one editable ProseMirror editor. Any adapter can be
+              configured for sync or async loading.
             </p>
           </div>
 
@@ -165,8 +172,12 @@
                 <span class="chrome-pill" id="stage-import">
                   prosemirror-highlight/shiki
                 </span>
-                <span class="chrome-pill" id="stage-mode">SYNC</span>
-                <span class="chrome-pill" id="stage-lines">LINES: ON</span>
+                <span class="chrome-pill" id="stage-example">
+                  STATIC EXAMPLE
+                </span>
+                <span class="chrome-pill" id="stage-lines">
+                  withLineNumbers()
+                </span>
               </div>
 
               <div class="mode-switch" role="group" aria-label="Code source">
@@ -184,14 +195,15 @@
                   id="mode-source"
                   aria-pressed="false"
                 >
-                  Adapter Source
+                  Example Source
                 </button>
               </div>
             </div>
 
             <div class="workbench-subbar">
               <span id="stage-description">
-                TextMate grammar highlighting with VS Code theme fidelity.
+                Shiki adapter using static language loading and
+                withLineNumbers().
               </span>
               <span class="live-chip">
                 <span class="live-dot" aria-hidden="true"></span>
@@ -208,21 +220,18 @@
         </div>
       </section>
 
-      <!-- Section 02: All 7 Live Editors -->
-      <section
-        class="section-block"
-        id="specimens"
-        aria-label="All 7 live editors"
-      >
+      <!-- Section 02: Live Examples -->
+      <section class="section-block" id="specimens" aria-label="Live examples">
         <div class="wrap">
           <div class="section-header">
             <div class="section-title-group">
               <span class="section-badge">02</span>
-              <h2 class="section-title">All 7 Live Editors</h2>
+              <h2 class="section-title">Live Examples</h2>
             </div>
             <p class="section-note">
-              Every adapter running in its own independent ProseMirror editor
-              showing its exact setup code.
+              All 6 adapters plus an async lazy-loading example for Shiki, each
+              running in its own editable ProseMirror editor with its setup
+              code.
             </p>
           </div>
 
