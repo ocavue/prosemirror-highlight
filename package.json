@@ -21,7 +21,8 @@
     "refractor",
     "lowlight",
     "prism",
-    "lezer"
+    "lezer",
+    "pierre"
   ],
   "sideEffects": false,
   "main": "./src/index.ts",
@@ -36,6 +37,9 @@
     },
     "./lowlight": {
       "default": "./src/lowlight.ts"
+    },
+    "./pierre-highlights": {
+      "default": "./src/pierre-highlights.ts"
     },
     "./refractor": {
       "default": "./src/refractor.ts"
@@ -64,6 +68,7 @@
   "peerDependencies": {
     "@lezer/common": "^1.0.0",
     "@lezer/highlight": "^1.0.0",
+    "@pierre/highlights": "^0.7.0",
     "@shikijs/types": "^1.29.2 || ^2.0.0 || ^3.0.0 || ^4.0.0",
     "@types/hast": "^3.0.0",
     "highlight.js": "^11.9.0",
@@ -80,6 +85,9 @@
       "optional": true
     },
     "@lezer/highlight": {
+      "optional": true
+    },
+    "@pierre/highlights": {
       "optional": true
     },
     "@shikijs/types": {
@@ -120,6 +128,7 @@
     "@lezer/javascript": "^1.5.7",
     "@ocavue/eslint-config": "^4.26.0",
     "@ocavue/tsconfig": "^0.7.1",
+    "@pierre/highlights": "^0.7.0",
     "@shikijs/types": "^4.6.1",
     "@types/hast": "^3.0.5",
     "@types/node": "^24.0.0",
@@ -162,6 +171,10 @@
       "./lowlight": {
         "types": "./dist/lowlight.d.ts",
         "default": "./dist/lowlight.js"
+      },
+      "./pierre-highlights": {
+        "types": "./dist/pierre-highlights.d.ts",
+        "default": "./dist/pierre-highlights.js"
       },
       "./refractor": {
         "types": "./dist/refractor.d.ts",

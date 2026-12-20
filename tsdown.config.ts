@@ -8,6 +8,7 @@ export default defineConfig({
     'src/shiki.ts',
     'src/sugar-high.ts',
     'src/lezer.ts',
+    'src/pierre-highlights.ts',
   ],
   platform: 'neutral',
   format: ['esm'],
