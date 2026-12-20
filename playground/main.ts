@@ -21,26 +21,40 @@ interface ExampleSpec {
   lineNumbers: boolean
   accent: string
   fg: string
+  darkHeader?: boolean
   description: string
   code: string
   loadPlugin: () => Promise<Plugin>
 }
 
-const SHARED_SAMPLE = `import { createHighlightPlugin, withLineNumbers } from 'prosemirror-highlight'
-import { createParser } from 'prosemirror-highlight/shiki'
-import { getSingletonHighlighter } from 'shiki'
+const REPO_BLOB_BASE =
+  'https://github.com/ocavue/prosemirror-highlight/blob/master/'
 
-export async function createEditorHighlightPlugin(
-  langs: string[] = ['javascript', 'typescript', 'python'],
-) {
-  const highlighter = await getSingletonHighlighter({
-    themes: ['ayu-light'],
-    langs,
-  })
+const SHARED_SAMPLE = `interface CacheEntry<T> {
+  value: T
+  expiresAt: number
+}
 
-  // Wrap any parser with optional line numbers
-  const parser = withLineNumbers(createParser(highlighter))
-  return createHighlightPlugin({ parser })
+export class MemoryCache<T> {
+  private readonly store = new Map<string, CacheEntry<T>>()
+
+  constructor(private readonly ttlMs = 30_000) {}
+
+  get(key: string): T | undefined {
+    const entry = this.store.get(key)
+    if (!entry) return undefined
+
+    if (Date.now() > entry.expiresAt) {
+      this.store.delete(key)
+      return undefined
+    }
+    return entry.value
+  }
+
+  set(key: string, value: T): void {
+    // Refresh expiration window on every write
+    this.store.set(key, { value, expiresAt: Date.now() + this.ttlMs })
+  }
 }`
 
 const EXAMPLES: ExampleSpec[] = [
@@ -53,8 +67,8 @@ const EXAMPLES: ExampleSpec[] = [
     library: 'Shiki',
     exampleKind: 'Static example',
     lineNumbers: true,
-    accent: '#ffe500',
-    fg: '#111111',
+    accent: 'var(--yellow)',
+    fg: 'var(--ink)',
     description:
       'Shiki adapter preloading JavaScript, TypeScript, and Python with the ayu-light theme and withLineNumbers().',
     code: shikiCode,
@@ -71,8 +85,8 @@ const EXAMPLES: ExampleSpec[] = [
     library: 'lowlight (Highlight.js)',
     exampleKind: 'Static example',
     lineNumbers: false,
-    accent: '#4cc9f0',
-    fg: '#111111',
+    accent: 'var(--cyan)',
+    fg: 'var(--ink)',
     description:
       'Highlight.js syntax highlighting via lowlight using the common language bundle and highlight.js default CSS.',
     code: lowlightCode,
@@ -89,8 +103,8 @@ const EXAMPLES: ExampleSpec[] = [
     library: 'refractor (Prism)',
     exampleKind: 'Static example',
     lineNumbers: true,
-    accent: '#ff9f1c',
-    fg: '#111111',
+    accent: 'var(--orange)',
+    fg: 'var(--ink)',
     description:
       'Prism syntax highlighting via refractor/all, wrapped with withLineNumbers() and styled with .token classes.',
     code: refractorCode,
@@ -107,8 +121,8 @@ const EXAMPLES: ExampleSpec[] = [
     library: 'sugar-high',
     exampleKind: 'Static example',
     lineNumbers: true,
-    accent: '#7bf1a8',
-    fg: '#111111',
+    accent: 'var(--mint)',
+    fg: 'var(--ink)',
     description:
       'Lightweight highlighting via sugar-high, styled with --sh-* CSS custom properties and wrapped with withLineNumbers().',
     code: sugarHighCode,
@@ -125,8 +139,8 @@ const EXAMPLES: ExampleSpec[] = [
     library: 'Lezer',
     exampleKind: 'Static example',
     lineNumbers: false,
-    accent: '#ff6b6b',
-    fg: '#111111',
+    accent: 'var(--coral)',
+    fg: 'var(--ink)',
     description:
       'Lezer grammar parsing with @lezer/javascript, @lezer/css, and classHighlighter.',
     code: lezerCode,
@@ -143,8 +157,8 @@ const EXAMPLES: ExampleSpec[] = [
     library: '@pierre/highlights',
     exampleKind: 'Static example',
     lineNumbers: true,
-    accent: '#ff8fab',
-    fg: '#111111',
+    accent: 'var(--pink)',
+    fg: 'var(--ink)',
     description:
       '@pierre/highlights adapter using the pierre-light theme, TypeScript grammar, and withLineNumbers().',
     code: pierreHighlightsCode,
@@ -163,8 +177,9 @@ const EXAMPLES: ExampleSpec[] = [
     library: 'Shiki',
     exampleKind: 'Lazy-loading example',
     lineNumbers: false,
-    accent: '#111111',
-    fg: '#ffe500',
+    accent: 'var(--ink)',
+    fg: 'var(--yellow)',
+    darkHeader: true,
     description:
       'A second Shiki example showing how any parser can return a Promise to lazy-load highlighters or languages on demand.',
     code: shikiLazyCode,
@@ -179,7 +194,10 @@ const pluginCache = new Map<string, Promise<Plugin>>()
 function getPlugin(example: ExampleSpec): Promise<Plugin> {
   let cached = pluginCache.get(example.id)
   if (!cached) {
-    cached = example.loadPlugin()
+    cached = example.loadPlugin().catch((error: unknown) => {
+      pluginCache.delete(example.id)
+      throw error
+    })
     pluginCache.set(example.id, cached)
   }
   return cached
@@ -188,6 +206,7 @@ function getPlugin(example: ExampleSpec): Promise<Plugin> {
 function setupCopyButton(): void {
   const button = document.getElementById('copy-install')
   const label = document.getElementById('copy-label')
+  const status = document.getElementById('copy-status')
   if (!button || !label) return
 
   let timer: number | undefined
@@ -195,15 +214,22 @@ function setupCopyButton(): void {
     const clipboard = navigator.clipboard
     if (!clipboard) return
 
-    void clipboard.writeText('npm i prosemirror-highlight').then(() => {
-      button.dataset.copied = 'true'
-      label.textContent = 'Copied!'
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        button.dataset.copied = 'false'
-        label.textContent = 'Copy'
-      }, 1800)
-    })
+    void clipboard
+      .writeText('npm i prosemirror-highlight')
+      .then(() => {
+        button.dataset.copied = 'true'
+        label.textContent = 'Copied!'
+        if (status) status.textContent = 'Copied install command to clipboard.'
+        window.clearTimeout(timer)
+        timer = window.setTimeout(() => {
+          button.dataset.copied = 'false'
+          label.textContent = 'Copy'
+          if (status) status.textContent = ''
+        }, 1800)
+      })
+      .catch(() => {
+        if (status) status.textContent = 'Failed to copy install command.'
+      })
   })
 }
 
@@ -215,7 +241,7 @@ function triggerPop(frame: HTMLElement): void {
 
 function setupWorkbench(): void {
   const tabsEl = document.getElementById('adapter-tabs')
-  const frameEl = document.getElementById('workbench-frame')
+  const panelEl = document.getElementById('workbench-panel')
   const chromeEl = document.getElementById('workbench-chrome')
   const editorMount = document.getElementById('workbench-editor')
   const nameEl = document.getElementById('stage-name')
@@ -228,7 +254,7 @@ function setupWorkbench(): void {
 
   if (
     !tabsEl ||
-    !frameEl ||
+    !panelEl ||
     !chromeEl ||
     !editorMount ||
     !nameEl ||
@@ -242,18 +268,41 @@ function setupWorkbench(): void {
     return
   }
 
+  const els = {
+    tabsEl,
+    panelEl,
+    chromeEl,
+    editorMount,
+    nameEl,
+    importEl,
+    exampleEl,
+    linesEl,
+    descEl,
+    sharedBtn,
+    sourceBtn,
+  }
+
   let activeIndex = 0
   let codeMode: 'shared' | 'source' = 'shared'
-  let view: EditorView | null = null
   let requestCounter = 0
+
+  const basePlugins = createBasePlugins()
+  const view = new EditorView(els.editorMount, {
+    state: EditorState.create({
+      doc: createCodeDoc(SHARED_SAMPLE),
+      plugins: basePlugins,
+    }),
+  })
 
   const tabButtons: HTMLButtonElement[] = []
 
   for (const [index, example] of EXAMPLES.entries()) {
     const btn = document.createElement('button')
     btn.type = 'button'
+    btn.id = `tab-${example.id}`
     btn.className = 'adapter-tab'
     btn.setAttribute('role', 'tab')
+    btn.setAttribute('aria-controls', 'workbench-panel')
     btn.setAttribute('aria-selected', index === 0 ? 'true' : 'false')
     btn.setAttribute('tabindex', index === 0 ? '0' : '-1')
     btn.style.setProperty('--tab-accent', example.accent)
@@ -271,33 +320,39 @@ function setupWorkbench(): void {
       void selectExample(index)
     })
     btn.addEventListener('keydown', (event) => {
+      let target: number | undefined
       if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-        event.preventDefault()
-        const next = (index + 1) % EXAMPLES.length
-        tabButtons[next]?.focus()
-        void selectExample(next)
+        target = (index + 1) % EXAMPLES.length
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        target = (index - 1 + EXAMPLES.length) % EXAMPLES.length
+      } else if (event.key === 'Home') {
+        target = 0
+      } else if (event.key === 'End') {
+        target = EXAMPLES.length - 1
+      }
+      if (target !== undefined) {
         event.preventDefault()
-        const prev = (index - 1 + EXAMPLES.length) % EXAMPLES.length
-        tabButtons[prev]?.focus()
-        void selectExample(prev)
+        tabButtons[target]?.focus()
+        void selectExample(target)
       }
     })
 
-    tabsEl.appendChild(btn)
+    els.tabsEl.appendChild(btn)
     tabButtons.push(btn)
   }
 
   function updateChrome(example: ExampleSpec): void {
-    chromeEl!.style.setProperty('--chrome-accent', example.accent)
-    chromeEl!.style.setProperty('--chrome-fg', example.fg)
-    nameEl!.textContent = example.name
-    importEl!.textContent = example.pkg
-    exampleEl!.textContent = example.exampleKind.toUpperCase()
-    linesEl!.textContent = example.lineNumbers
+    els.chromeEl.style.setProperty('--chrome-accent', example.accent)
+    els.chromeEl.style.setProperty('--chrome-fg', example.fg)
+    els.chromeEl.dataset.dark = example.darkHeader ? 'true' : 'false'
+    els.panelEl.setAttribute('aria-labelledby', `tab-${example.id}`)
+    els.nameEl.textContent = example.name
+    els.importEl.textContent = example.pkg
+    els.exampleEl.textContent = example.exampleKind.toUpperCase()
+    els.linesEl.textContent = example.lineNumbers
       ? 'withLineNumbers()'
       : 'No Line Numbers'
-    descEl!.textContent = example.description
+    els.descEl.textContent = example.description
 
     for (const [i, btn] of tabButtons.entries()) {
       const selected = i === activeIndex
@@ -317,91 +372,138 @@ function setupWorkbench(): void {
     updateChrome(example)
 
     const token = ++requestCounter
-    const plugin = await getPlugin(example)
-    if (token !== requestCounter) return
+    els.editorMount.setAttribute('aria-busy', 'true')
 
-    const targetCode = codeMode === 'shared' ? SHARED_SAMPLE : example.code
-
-    if (!view) {
-      view = new EditorView(editorMount, {
-        state: EditorState.create({
-          doc: createCodeDoc(targetCode),
-          plugins: [...createBasePlugins(), plugin],
-        }),
-      })
+    let plugin: Plugin
+    try {
+      plugin = await getPlugin(example)
+    } catch {
+      if (token === requestCounter) {
+        els.editorMount.removeAttribute('aria-busy')
+      }
       return
     }
 
-    const shouldReplaceDoc = options.replaceDoc ?? codeMode === 'source'
-    const nextDoc = shouldReplaceDoc
-      ? createCodeDoc(targetCode)
-      : view.state.doc
+    if (token !== requestCounter) return
+    els.editorMount.removeAttribute('aria-busy')
 
-    view.updateState(
-      EditorState.create({
-        doc: nextDoc,
-        selection: shouldReplaceDoc ? undefined : view.state.selection,
-        plugins: [...createBasePlugins(), plugin],
-      }),
-    )
+    const targetCode = codeMode === 'shared' ? SHARED_SAMPLE : example.code
+    const shouldReplaceDoc = options.replaceDoc ?? codeMode === 'source'
+
+    if (shouldReplaceDoc) {
+      view.updateState(
+        EditorState.create({
+          doc: createCodeDoc(targetCode),
+          plugins: [...basePlugins, plugin],
+        }),
+      )
+    } else {
+      view.updateState(
+        view.state.reconfigure({
+          plugins: [...basePlugins, plugin],
+        }),
+      )
+    }
 
     if (options.animate !== false) {
-      triggerPop(frameEl!)
+      triggerPop(els.panelEl)
     }
   }
 
-  sharedBtn.addEventListener('click', () => {
+  els.sharedBtn.addEventListener('click', () => {
     if (codeMode === 'shared') return
     codeMode = 'shared'
-    sharedBtn.setAttribute('aria-pressed', 'true')
-    sourceBtn.setAttribute('aria-pressed', 'false')
+    els.sharedBtn.setAttribute('aria-pressed', 'true')
+    els.sourceBtn.setAttribute('aria-pressed', 'false')
     void selectExample(activeIndex, { replaceDoc: true })
   })
 
-  sourceBtn.addEventListener('click', () => {
+  els.sourceBtn.addEventListener('click', () => {
     if (codeMode === 'source') return
     codeMode = 'source'
-    sharedBtn.setAttribute('aria-pressed', 'false')
-    sourceBtn.setAttribute('aria-pressed', 'true')
+    els.sharedBtn.setAttribute('aria-pressed', 'false')
+    els.sourceBtn.setAttribute('aria-pressed', 'true')
     void selectExample(activeIndex, { replaceDoc: true })
   })
 
   void selectExample(0, { animate: false })
 }
 
+function mountExampleEditor(mount: HTMLElement, example: ExampleSpec): void {
+  const placeholder = document.createElement('div')
+  placeholder.className = 'editor-status'
+  placeholder.textContent = `Loading ${example.name}…`
+  mount.appendChild(placeholder)
+  mount.setAttribute('aria-busy', 'true')
+
+  void setupView({
+    mount,
+    plugin: () => getPlugin(example),
+    code: example.code,
+  })
+    .then(() => {
+      placeholder.remove()
+      mount.removeAttribute('aria-busy')
+    })
+    .catch(() => {
+      placeholder.textContent = `Failed to load ${example.name} highlighter.`
+      mount.removeAttribute('aria-busy')
+    })
+}
+
 function setupExamples(): void {
-  const stack = document.getElementById('specimen-stack')
+  const stack = document.getElementById('example-stack')
   if (!stack) return
 
+  const pendingMounts = new Map<Element, () => void>()
+  const observer =
+    typeof IntersectionObserver === 'undefined'
+      ? null
+      : new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              if (!entry.isIntersecting) continue
+              const mountFn = pendingMounts.get(entry.target)
+              if (mountFn) {
+                pendingMounts.delete(entry.target)
+                observer?.unobserve(entry.target)
+                mountFn()
+              }
+            }
+          },
+          { rootMargin: '250px' },
+        )
+
   for (const example of EXAMPLES) {
-    const slab = document.createElement('article')
-    slab.className = 'specimen-slab'
-    slab.id = `specimen-${example.id}`
+    const card = document.createElement('article')
+    card.className = 'example-card'
+    card.id = `example-${example.id}`
 
     const header = document.createElement('div')
-    header.className = 'specimen-header'
-    header.style.setProperty('--slab-accent', example.accent)
-    header.style.setProperty('--slab-fg', example.fg)
+    header.className = 'example-header'
+    header.style.setProperty('--card-accent', example.accent)
+    header.style.setProperty('--card-fg', example.fg)
+    header.dataset.dark = example.darkHeader ? 'true' : 'false'
 
     const titleRow = document.createElement('div')
-    titleRow.className = 'specimen-title-row'
+    titleRow.className = 'example-title-row'
 
     const num = document.createElement('span')
-    num.className = 'specimen-num'
+    num.className = 'example-num'
     num.textContent = `#${example.index}`
 
     const name = document.createElement('h3')
-    name.className = 'specimen-name'
+    name.className = 'example-name'
     name.textContent = example.name
 
     const pkg = document.createElement('code')
-    pkg.className = 'specimen-pkg'
+    pkg.className = 'example-pkg'
     pkg.textContent = example.pkg
 
     titleRow.append(num, name, pkg)
 
     const tags = document.createElement('div')
-    tags.className = 'specimen-tags'
+    tags.className = 'example-tags'
     for (const label of [
       example.library,
       example.exampleKind,
@@ -416,27 +518,35 @@ function setupExamples(): void {
     header.append(titleRow, tags)
 
     const subbar = document.createElement('div')
-    subbar.className = 'specimen-subbar'
+    subbar.className = 'example-subbar'
     const desc = document.createElement('span')
     desc.textContent = example.description
-    const file = document.createElement('span')
-    file.className = 'specimen-file'
-    file.textContent = example.file
-    subbar.append(desc, file)
+    const sourceLink = document.createElement('a')
+    sourceLink.className = 'example-source-link'
+    sourceLink.href = `${REPO_BLOB_BASE}${example.file}`
+    sourceLink.target = '_blank'
+    sourceLink.rel = 'noopener noreferrer'
+    sourceLink.textContent = 'View source ↗'
+    subbar.append(desc, sourceLink)
 
     const mount = document.createElement('div')
     mount.id = `editor-${example.id}`
-    mount.className = 'specimen-editor'
+    mount.className = 'example-editor'
     mount.setAttribute('spellcheck', 'false')
 
-    slab.append(header, subbar, mount)
-    stack.appendChild(slab)
+    card.append(header, subbar, mount)
+    stack.appendChild(card)
 
-    void setupView({
-      mount,
-      plugin: () => getPlugin(example),
-      code: example.code,
-    })
+    const start = () => {
+      mountExampleEditor(mount, example)
+    }
+
+    if (observer) {
+      pendingMounts.set(card, start)
+      observer.observe(card)
+    } else {
+      start()
+    }
   }
 }
 

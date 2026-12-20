@@ -1,7 +1,7 @@
 import 'prosemirror-view/style/prosemirror.css'
 
 import { exampleSetup } from 'prosemirror-example-setup'
-import { DOMParser, type Node as ProseMirrorNode } from 'prosemirror-model'
+import type { Node as ProseMirrorNode } from 'prosemirror-model'
 import { EditorState, type Plugin } from 'prosemirror-state'
 import { EditorView } from 'prosemirror-view'
 
@@ -11,14 +11,13 @@ export function createCodeDoc(
   code: string,
   language = 'typescript',
 ): ProseMirrorNode {
-  const div = document.createElement('div')
-  const pre = document.createElement('pre')
-  pre.dataset.language = language
-  const codeEl = document.createElement('code')
-  codeEl.textContent = code.trim()
-  pre.appendChild(codeEl)
-  div.appendChild(pre)
-  return DOMParser.fromSchema(schema).parse(div)
+  const text = code.trim()
+  const codeBlock = schema.node(
+    'code_block',
+    { language },
+    text ? [schema.text(text)] : [],
+  )
+  return schema.node('doc', null, [codeBlock])
 }
 
 export function createBasePlugins(): Plugin[] {

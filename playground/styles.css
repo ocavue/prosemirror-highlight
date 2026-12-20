@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap');
-
 :root {
   --bg: #fffdf5;
   --surface: #ffffff;
@@ -22,16 +20,27 @@
   --font-display: 'Space Grotesk', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'Space Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
-  /* Sugar High tokens (high-contrast crisp light palette) */
-  --sh-class: #154c9e;
-  --sh-identifier: #111111;
-  --sh-sign: #5a5a5a;
-  --sh-property: #0b5394;
-  --sh-entity: #0d6e6e;
-  --sh-jsxliterals: #a61c3c;
-  --sh-string: #0f763c;
-  --sh-keyword: #d61f26;
-  --sh-comment: #6d6d6d;
+  /* Shared light-theme syntax palette (Sugar High, Refractor, Lezer) */
+  --syn-keyword: #d61f26;
+  --syn-string: #0f763c;
+  --syn-class: #154c9e;
+  --syn-property: #0b5394;
+  --syn-entity: #0d6e6e;
+  --syn-accent: #a61c3c;
+  --syn-operator: #9a4a00;
+  --syn-punct: #555555;
+  --syn-comment: #666666;
+
+  /* Sugar High custom properties */
+  --sh-class: var(--syn-class);
+  --sh-identifier: var(--ink);
+  --sh-sign: var(--syn-punct);
+  --sh-property: var(--syn-property);
+  --sh-entity: var(--syn-entity);
+  --sh-jsxliterals: var(--syn-accent);
+  --sh-string: var(--syn-string);
+  --sh-keyword: var(--syn-keyword);
+  --sh-comment: var(--syn-comment);
 }
 
 *,
@@ -75,6 +84,18 @@ button:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--coral);
   outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .wrap {
@@ -255,16 +276,6 @@ a:focus-visible {
   color: var(--ink-muted);
 }
 
-.hero-desc code {
-  font-family: var(--font-mono);
-  font-size: 0.88em;
-  font-weight: 700;
-  color: var(--ink);
-  background-color: var(--surface);
-  border: 2px solid var(--ink);
-  padding: 1px 6px;
-}
-
 .hero-cta-row {
   display: flex;
   align-items: stretch;
@@ -275,6 +286,7 @@ a:focus-visible {
 .install-btn {
   display: inline-flex;
   align-items: stretch;
+  max-width: 100%;
   background-color: var(--surface);
   border: var(--border);
   box-shadow: var(--shadow-md);
@@ -299,6 +311,7 @@ a:focus-visible {
 .install-cmd {
   padding: 13px 16px;
   white-space: nowrap;
+  overflow-x: auto;
 }
 
 .install-tag {
@@ -309,6 +322,7 @@ a:focus-visible {
   border-left: var(--border);
   font-size: 12px;
   text-transform: uppercase;
+  flex-shrink: 0;
 }
 
 .install-btn[data-copied='true'] .install-tag {
@@ -341,7 +355,7 @@ a:focus-visible {
   box-shadow: 0 0 0 var(--ink);
 }
 
-/* Right Hero Brutalist Window Card */
+/* Right Hero Overview Card */
 
 .hero-window {
   position: relative;
@@ -507,7 +521,7 @@ a:focus-visible {
 
 .section-block {
   padding: 64px 0 24px;
-  scroll-margin-top: 72px;
+  scroll-margin-top: 76px;
 }
 
 .section-header {
@@ -611,6 +625,7 @@ a:focus-visible {
 .adapter-tab[aria-selected='true'] .adapter-tab-num {
   background-color: var(--ink);
   color: var(--yellow);
+  border-color: var(--tab-fg, var(--ink));
 }
 
 .workbench-frame {
@@ -618,14 +633,13 @@ a:focus-visible {
   border: var(--border);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
-  transition: transform 140ms ease;
 }
 
 .workbench-frame.is-popping {
-  animation: brutal-pop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: frame-pop 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-@keyframes brutal-pop {
+@keyframes frame-pop {
   0% {
     transform: translate(3px, 3px);
     box-shadow: 4px 4px 0 var(--ink);
@@ -671,6 +685,16 @@ a:focus-visible {
 .chrome-pill-dark {
   background-color: var(--ink);
   color: var(--yellow);
+}
+
+.workbench-chrome[data-dark='true'] .chrome-pill-dark {
+  border-color: var(--yellow);
+  box-shadow: 2px 2px 0 var(--yellow);
+}
+
+.workbench-chrome[data-dark='true'] .chrome-pill:not(.chrome-pill-dark),
+.workbench-chrome[data-dark='true'] .mode-switch {
+  box-shadow: 2px 2px 0 var(--yellow);
 }
 
 .mode-switch {
@@ -735,44 +759,51 @@ a:focus-visible {
   flex-direction: column;
 }
 
+.editor-status {
+  padding: 20px 22px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
 /* ==========================================================================
-   Section 02: All 7 Live Editors (Stacked Neo-Brutalist Slabs)
+   Section 02: Live Examples
    ========================================================================== */
 
-.specimen-stack {
+.example-stack {
   display: flex;
   flex-direction: column;
   gap: 32px;
   padding-bottom: 72px;
 }
 
-.specimen-slab {
+.example-card {
   background-color: var(--surface);
   border: var(--border);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
 
-.specimen-header {
+.example-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
   padding: 14px 20px;
-  background-color: var(--slab-accent, var(--yellow));
-  color: var(--slab-fg, var(--ink));
+  background-color: var(--card-accent, var(--yellow));
+  color: var(--card-fg, var(--ink));
   border-bottom: var(--border);
 }
 
-.specimen-title-row {
+.example-title-row {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.specimen-num {
+.example-num {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -785,7 +816,15 @@ a:focus-visible {
   font-weight: 700;
 }
 
-.specimen-name {
+.example-header[data-dark='true'] .example-num {
+  border-color: var(--yellow);
+}
+
+.example-header[data-dark='true'] .example-pkg {
+  box-shadow: 2px 2px 0 var(--yellow);
+}
+
+.example-name {
   margin: 0;
   font-size: 22px;
   font-weight: 700;
@@ -793,7 +832,7 @@ a:focus-visible {
   text-transform: uppercase;
 }
 
-.specimen-pkg {
+.example-pkg {
   padding: 4px 10px;
   background-color: var(--surface);
   color: var(--ink);
@@ -804,7 +843,7 @@ a:focus-visible {
   font-weight: 700;
 }
 
-.specimen-tags {
+.example-tags {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -822,7 +861,7 @@ a:focus-visible {
   text-transform: uppercase;
 }
 
-.specimen-subbar {
+.example-subbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -834,14 +873,21 @@ a:focus-visible {
   font-size: 14px;
 }
 
-.specimen-file {
+.example-source-link {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 700;
-  color: var(--ink-muted);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.specimen-editor {
+.example-source-link:hover {
+  color: var(--syn-keyword);
+}
+
+.example-editor {
+  min-height: 120px;
   display: flex;
   flex-direction: column;
 }
@@ -864,7 +910,8 @@ a:focus-visible {
 }
 
 .ProseMirror:focus-within {
-  box-shadow: inset 5px 0 0 var(--coral);
+  outline: 3px solid var(--coral);
+  outline-offset: -3px;
 }
 
 .ProseMirror pre {
@@ -905,12 +952,12 @@ a:focus-visible {
 .token.prolog,
 .token.doctype,
 .token.cdata {
-  color: #6d6d6d;
+  color: var(--syn-comment);
   font-style: italic;
 }
 
 .token.punctuation {
-  color: #555555;
+  color: var(--syn-punct);
 }
 
 .token.property,
@@ -920,7 +967,7 @@ a:focus-visible {
 .token.constant,
 .token.symbol,
 .token.deleted {
-  color: #0b5394;
+  color: var(--syn-property);
 }
 
 .token.selector,
@@ -929,75 +976,75 @@ a:focus-visible {
 .token.char,
 .token.builtin,
 .token.inserted {
-  color: #0f763c;
+  color: var(--syn-string);
 }
 
 .token.operator,
 .token.entity,
 .token.url {
-  color: #9a4a00;
+  color: var(--syn-operator);
 }
 
 .token.atrule,
 .token.attr-value,
 .token.keyword {
-  color: #d61f26;
+  color: var(--syn-keyword);
 }
 
 .token.function,
 .token.class-name {
-  color: #154c9e;
+  color: var(--syn-class);
 }
 
 .token.regex,
 .token.important,
 .token.variable {
-  color: #a61c3c;
+  color: var(--syn-accent);
 }
 
 .tok-keyword {
-  color: #d61f26;
+  color: var(--syn-keyword);
 }
 .tok-atom,
 .tok-bool {
-  color: #0b5394;
+  color: var(--syn-property);
 }
 .tok-number {
-  color: #0d6e6e;
+  color: var(--syn-entity);
 }
 .tok-definition,
 .tok-variableName {
-  color: #154c9e;
+  color: var(--syn-class);
 }
 .tok-typeName {
-  color: #0d6e6e;
+  color: var(--syn-entity);
 }
 .tok-comment {
-  color: #6d6d6d;
+  color: var(--syn-comment);
   font-style: italic;
 }
 .tok-string,
 .tok-attributeValue {
-  color: #0f763c;
+  color: var(--syn-string);
 }
 .tok-meta {
-  color: #5a5a5a;
+  color: var(--syn-punct);
 }
 .tok-regexp {
-  color: #a61c3c;
+  color: var(--syn-accent);
 }
 .tok-tagName {
-  color: #0f763c;
+  color: var(--syn-string);
 }
 .tok-attributeName,
 .tok-propertyName {
-  color: #0b5394;
+  color: var(--syn-property);
 }
 .tok-operator {
-  color: #9a4a00;
+  color: var(--syn-operator);
 }
 .tok-punctuation {
-  color: #555555;
+  color: var(--syn-punct);
 }
 
 /* ==========================================================================
@@ -1078,6 +1125,9 @@ a:focus-visible {
   }
   .hero {
     padding: 36px 0 44px;
+  }
+  .section-block {
+    scroll-margin-top: 124px;
   }
   .install-cmd {
     font-size: 12px;

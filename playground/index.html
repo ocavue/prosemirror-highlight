@@ -3,7 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>prosemirror-highlight — Playground</title>
+    <title>prosemirror-highlight — Syntax Highlighting for ProseMirror</title>
+    <meta
+      name="description"
+      content="Highlight ProseMirror code blocks with Shiki, lowlight, refractor, Sugar High, Lezer, @pierre/highlights, or any custom parser."
+    />
+    <meta name="theme-color" content="#fffdf5" />
+    <meta
+      property="og:title"
+      content="prosemirror-highlight — Syntax Highlighting for ProseMirror"
+    />
+    <meta
+      property="og:description"
+      content="Highlight ProseMirror code blocks with any syntax highlighter you like. Ships with 6 built-in adapters, async parser support, and optional line numbers."
+    />
+    <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' fill='%23ffe500' stroke='%23111111' stroke-width='4'/%3E%3Crect x='9' y='9' width='14' height='14' fill='%23111111'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap"
+    />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./line-number.css" />
   </head>
@@ -18,12 +43,12 @@
 
         <nav class="nav-actions" aria-label="Primary navigation">
           <a class="nav-btn" href="#workbench">01 Workbench</a>
-          <a class="nav-btn" href="#specimens">02 Live Examples</a>
+          <a class="nav-btn" href="#examples">02 Live Examples</a>
           <a
             class="nav-btn nav-btn-dark"
             href="https://github.com/ocavue/prosemirror-highlight"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
           >
             GitHub ↗
           </a>
@@ -49,8 +74,8 @@
             <p class="hero-desc">
               Highlight ProseMirror code blocks with any syntax highlighter you
               like. Ships with 6 built-in adapters (Shiki, lowlight, refractor,
-              Sugar High, Lezer, and <code>@pierre/highlights</code>) plus
-              support for custom parsers and optional line numbers.
+              Sugar High, Lezer, and @pierre/highlights) plus support for custom
+              parsers and optional line numbers.
             </p>
 
             <div class="hero-cta-row">
@@ -59,11 +84,16 @@
                 id="copy-install"
                 class="install-btn"
                 data-copied="false"
-                aria-label="Copy npm install command"
               >
                 <span class="install-cmd">npm i prosemirror-highlight</span>
                 <span class="install-tag" id="copy-label">Copy</span>
               </button>
+              <span
+                id="copy-status"
+                class="sr-only"
+                role="status"
+                aria-live="polite"
+              ></span>
 
               <a class="cta-jump" href="#workbench">Try Workbench ↓</a>
             </div>
@@ -77,7 +107,7 @@
                 <span class="window-dot"></span>
                 <span class="window-dot"></span>
               </div>
-              <span>QUICK_START.TS</span>
+              <span>3-STEP SETUP</span>
             </div>
 
             <div class="pipeline-body">
@@ -163,7 +193,12 @@
             aria-label="Syntax highlighters"
           ></div>
 
-          <div class="workbench-frame" id="workbench-frame">
+          <div
+            class="workbench-frame"
+            id="workbench-panel"
+            role="tabpanel"
+            aria-labelledby="tab-shiki"
+          >
             <div class="workbench-chrome" id="workbench-chrome">
               <div class="chrome-meta">
                 <span class="chrome-pill chrome-pill-dark" id="stage-name">
@@ -202,8 +237,8 @@
 
             <div class="workbench-subbar">
               <span id="stage-description">
-                Shiki adapter using static language loading and
-                withLineNumbers().
+                Shiki adapter preloading JavaScript, TypeScript, and Python with
+                the ayu-light theme and withLineNumbers().
               </span>
               <span class="live-chip">
                 <span class="live-dot" aria-hidden="true"></span>
@@ -221,7 +256,7 @@
       </section>
 
       <!-- Section 02: Live Examples -->
-      <section class="section-block" id="specimens" aria-label="Live examples">
+      <section class="section-block" id="examples" aria-label="Live examples">
         <div class="wrap">
           <div class="section-header">
             <div class="section-title-group">
@@ -235,7 +270,7 @@
             </p>
           </div>
 
-          <div class="specimen-stack" id="specimen-stack"></div>
+          <div class="example-stack" id="example-stack"></div>
         </div>
       </section>
     </main>
@@ -252,7 +287,7 @@
             class="footer-link"
             href="https://github.com/ocavue/prosemirror-highlight"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
           >
             GitHub
           </a>
@@ -260,11 +295,18 @@
             class="footer-link"
             href="https://www.npmjs.com/package/prosemirror-highlight"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
           >
             npm
           </a>
-          <a class="footer-link" href="https://prosemirror.net">ProseMirror</a>
+          <a
+            class="footer-link"
+            href="https://prosemirror.net"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ProseMirror
+          </a>
         </div>
       </div>
     </footer>
