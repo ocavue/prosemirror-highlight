@@ -2,138 +2,317 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ProseMirror Highlight</title>
-    <link rel="stylesheet" href="https://prosemirror.net/css/editor.css" />
+    <title>prosemirror-highlight — Syntax Highlighting for ProseMirror</title>
+    <meta
+      name="description"
+      content="Highlight ProseMirror code blocks with Shiki, lowlight, refractor, Sugar High, Lezer, @pierre/highlights, or any custom parser."
+    />
+    <meta name="theme-color" content="#fffdf5" />
+    <meta
+      property="og:title"
+      content="prosemirror-highlight — Syntax Highlighting for ProseMirror"
+    />
+    <meta
+      property="og:description"
+      content="Highlight ProseMirror code blocks with any syntax highlighter you like. Ships with 6 built-in adapters, async parser support, and optional line numbers."
+    />
+    <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' fill='%23ffe500' stroke='%23111111' stroke-width='4'/%3E%3Crect x='9' y='9' width='14' height='14' fill='%23111111'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://cdn.jsdelivr.net/npm/water.css@2/out/water.css"
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&display=swap"
     />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.30.0/themes/prism.css"
-    />
-    <link rel="stylesheet" href="line-number.css" />
-
-    <style>
-      :root {
-        --sh-class: #2d5e9d;
-        --sh-identifier: #354150;
-        --sh-sign: #8996a3;
-        --sh-property: #0550ae;
-        --sh-entity: #249a97;
-        --sh-jsxliterals: #6266d1;
-        --sh-string: #00a99a;
-        --sh-keyword: #f47067;
-        --sh-comment: #a19595;
-      }
-
-      .tok-keyword {
-        color: #708;
-      }
-      .tok-atom {
-        color: #219;
-      }
-      .tok-number {
-        color: #164;
-      }
-      .tok-definition {
-        color: #00f;
-      }
-      .tok-variableName {
-        color: #30a;
-      }
-      .tok-typeName {
-        color: #085;
-      }
-      .tok-comment {
-        color: #940;
-      }
-      .tok-string {
-        color: #a11;
-      }
-      .tok-meta {
-        color: #555;
-      }
-      .tok-regexp {
-        color: #e40;
-      }
-      .tok-tagName {
-        color: #170;
-      }
-      .tok-attributeName {
-        color: #00c;
-      }
-      .tok-attributeValue {
-        color: #a11;
-      }
-      .tok-propertyName {
-        color: #00c;
-      }
-      .tok-operator {
-        color: #708;
-      }
-      .tok-punctuation {
-        color: #999;
-      }
-      .tok-bool {
-        color: #219;
-      }
-
-      body {
-        margin-bottom: 128px;
-      }
-
-      body .editor {
-        margin-top: 64px;
-        padding: 16px;
-        padding-bottom: 24px;
-        border-color: rgb(0 0 0 / 0.05);
-        box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25);
-        border-width: 1px;
-        border-radius: 12px;
-        min-height: 64px;
-        background-color: transparent;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        body .editor {
-          border-color: rgb(255 255 255 / 0.1);
-        }
-      }
-
-      body .ProseMirror pre {
-        margin: 0;
-        padding: 0;
-      }
-
-      body .ProseMirror h2 {
-        margin-bottom: 16px;
-      }
-
-      body .ProseMirror pre code {
-        --background: #f8f8f8;
-        color: var(--prosemirror-highlight, inherit);
-        background-color: var(
-          --prosemirror-highlight-bg,
-          var(--background, inherit)
-        );
-      }
-    </style>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./line-number.css" />
   </head>
 
   <body>
-    <h1>
-      <a href="https://github.com/ocavue/prosemirror-highlight">
-        <span>ProseMirror Highlight</span>
-      </a>
-    </h1>
-    <p>
-      Highlight your <a href="https://prosemirror.net">ProseMirror</a> code
-      blocks with any syntax highlighter you like!
-    </p>
-    <div id="container"></div>
-    <script type="module" src="/main.ts" defer></script>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#top">
+          <span class="brand-box" aria-hidden="true"></span>
+          <span>prosemirror-highlight</span>
+        </a>
+
+        <nav class="nav-actions" aria-label="Primary navigation">
+          <a class="nav-btn nav-btn-section" href="#workbench">01 Workbench</a>
+          <a class="nav-btn nav-btn-section" href="#examples"
+            >02 Live Examples</a
+          >
+          <a
+            class="nav-btn nav-btn-dark"
+            href="https://github.com/ocavue/prosemirror-highlight"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub ↗
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-label="Introduction">
+        <div class="wrap hero-grid">
+          <div>
+            <div class="hero-stickers">
+              <span class="sticker sticker-mint">ProseMirror Plugin</span>
+              <span class="sticker sticker-pink">Sync or Async Parsers</span>
+            </div>
+
+            <h1 class="hero-title">
+              Highlight<br />
+              Code Blocks<br />
+              <span class="hero-title-highlight">Your Way.</span>
+            </h1>
+
+            <p class="hero-desc">
+              Highlight ProseMirror code blocks with any syntax highlighter you
+              like. Ships with 6 built-in adapters (Shiki, lowlight, refractor,
+              Sugar High, Lezer, and @pierre/highlights) plus support for custom
+              parsers and optional line numbers.
+            </p>
+
+            <div class="hero-cta-row">
+              <button
+                type="button"
+                id="copy-install"
+                class="install-btn"
+                data-copied="false"
+              >
+                <span class="install-cmd">npm i prosemirror-highlight</span>
+                <span class="install-tag" id="copy-label">Copy</span>
+              </button>
+              <span
+                id="copy-status"
+                class="sr-only"
+                role="status"
+                aria-live="polite"
+              ></span>
+
+              <a class="cta-jump" href="#workbench">Try Workbench ↓</a>
+            </div>
+          </div>
+
+          <aside class="hero-window" aria-label="How to use it">
+            <span class="window-stamp">6 Adapters!</span>
+            <div class="window-bar">
+              <div class="window-dots" aria-hidden="true">
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+                <span class="window-dot"></span>
+              </div>
+              <span>3-STEP SETUP</span>
+            </div>
+
+            <div class="pipeline-body">
+              <div class="pipe-step pipe-step-1">
+                <span class="pipe-num">01</span>
+                <div>
+                  <p class="pipe-title">Pick Any Highlighter</p>
+                  <p class="pipe-sub">
+                    Use one of 6 built-in adapters or a custom Parser
+                  </p>
+                </div>
+              </div>
+
+              <div class="pipe-arrow" aria-hidden="true">↓</div>
+
+              <div class="pipe-step pipe-step-2">
+                <span class="pipe-num">02</span>
+                <div>
+                  <p class="pipe-title">Load Eagerly or Lazily</p>
+                  <p class="pipe-sub">
+                    Any parser can return Decoration[] or a Promise to refresh
+                  </p>
+                </div>
+              </div>
+
+              <div class="pipe-arrow" aria-hidden="true">↓</div>
+
+              <div class="pipe-step pipe-step-3">
+                <span class="pipe-num">03</span>
+                <div>
+                  <p class="pipe-title">Add to ProseMirror</p>
+                  <p class="pipe-sub">
+                    createHighlightPlugin({ parser }) + optional
+                    withLineNumbers()
+                  </p>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <div class="ticker" aria-hidden="true">
+        <div class="ticker-track">
+          <span>★ SHIKI</span>
+          <span>★ LOWLIGHT</span>
+          <span>★ REFRACTOR</span>
+          <span>★ SUGAR HIGH</span>
+          <span>★ LEZER</span>
+          <span>★ @PIERRE/HIGHLIGHTS</span>
+          <span>★ SHIKI</span>
+          <span>★ LOWLIGHT</span>
+          <span>★ REFRACTOR</span>
+          <span>★ SUGAR HIGH</span>
+          <span>★ LEZER</span>
+          <span>★ @PIERRE/HIGHLIGHTS</span>
+        </div>
+      </div>
+
+      <!-- Section 01: Interactive Workbench -->
+      <section
+        class="section-block"
+        id="workbench"
+        aria-label="Interactive workbench"
+      >
+        <div class="wrap">
+          <div class="section-header">
+            <div class="section-title-group">
+              <span class="section-badge">01</span>
+              <h2 class="section-title">Live Workbench</h2>
+            </div>
+            <p class="section-note">
+              Switch between all 6 built-in adapters (plus a lazy-loading Shiki
+              example) in one editable ProseMirror editor. Any adapter can be
+              configured for sync or async loading.
+            </p>
+          </div>
+
+          <div
+            class="tab-bar"
+            id="adapter-tabs"
+            role="tablist"
+            aria-label="Syntax highlighters"
+          ></div>
+
+          <div
+            class="workbench-frame"
+            id="workbench-panel"
+            role="tabpanel"
+            aria-labelledby="tab-shiki"
+          >
+            <div class="workbench-chrome" id="workbench-chrome">
+              <div class="chrome-meta">
+                <span class="chrome-pill chrome-pill-dark" id="stage-name">
+                  Shiki
+                </span>
+                <span class="chrome-pill" id="stage-import">
+                  prosemirror-highlight/shiki
+                </span>
+                <span class="chrome-pill" id="stage-example">
+                  STATIC EXAMPLE
+                </span>
+                <span class="chrome-pill" id="stage-lines">
+                  withLineNumbers()
+                </span>
+              </div>
+
+              <div class="mode-switch" role="group" aria-label="Code source">
+                <button
+                  type="button"
+                  class="mode-btn"
+                  id="mode-shared"
+                  aria-pressed="true"
+                >
+                  Shared Sample
+                </button>
+                <button
+                  type="button"
+                  class="mode-btn"
+                  id="mode-source"
+                  aria-pressed="false"
+                >
+                  Example Source
+                </button>
+              </div>
+            </div>
+
+            <div class="workbench-subbar">
+              <span id="stage-description">
+                Shiki adapter preloading JavaScript, TypeScript, and Python with
+                the ayu-light theme and withLineNumbers().
+              </span>
+              <span class="live-chip">
+                <span class="live-dot" aria-hidden="true"></span>
+                <span>Live · Editable</span>
+              </span>
+            </div>
+
+            <div
+              id="workbench-editor"
+              class="workbench-editor"
+              spellcheck="false"
+            ></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 02: Live Examples -->
+      <section class="section-block" id="examples" aria-label="Live examples">
+        <div class="wrap">
+          <div class="section-header">
+            <div class="section-title-group">
+              <span class="section-badge">02</span>
+              <h2 class="section-title">Live Examples</h2>
+            </div>
+            <p class="section-note">
+              All 6 adapters plus an async lazy-loading example for Shiki, each
+              running in its own editable ProseMirror editor with its setup
+              code.
+            </p>
+          </div>
+
+          <div class="example-stack" id="example-stack"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <span class="footer-badge">MIT</span>
+          <span>PROSEMIRROR-HIGHLIGHT</span>
+        </div>
+
+        <div class="footer-links">
+          <a
+            class="footer-link"
+            href="https://github.com/ocavue/prosemirror-highlight"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub
+          </a>
+          <a
+            class="footer-link"
+            href="https://www.npmjs.com/package/prosemirror-highlight"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            npm
+          </a>
+          <a
+            class="footer-link"
+            href="https://prosemirror.net"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ProseMirror
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/main.ts"></script>
   </body>
 </html>

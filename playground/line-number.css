@@ -1,16 +1,18 @@
 code .line-number {
-  width: 2em;
+  width: 2.2em;
   position: absolute;
-  left: 2em;
+  left: 0;
   display: inline-flex;
   justify-content: flex-end;
+  padding-right: 0.6em;
   font-variant-numeric: tabular-nums;
   overflow: visible;
-  text-wrap: nowrap;
-  opacity: 0.3;
+  white-space: nowrap;
+  opacity: 0.62;
   user-select: none;
+  pointer-events: none;
 }
 
 code:has(.line-number.ProseMirror-widget) {
-  padding-left: 4em;
+  padding-left: 3.4em;
 }
