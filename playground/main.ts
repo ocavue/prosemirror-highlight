@@ -1,5 +1,6 @@
 import lezerCode from './lezer?raw'
 import lowlightCode from './lowlight?raw'
+import pierreHighlightsCode from './pierre-highlights?raw'
 import refractorCode from './refractor?raw'
 import { setupView } from './setup'
 import shikiLazyCode from './shiki-lazy?raw'
@@ -57,6 +58,17 @@ function main() {
     plugin: () => import('./lezer').then((mod) => mod.lezerPlugin),
     title: 'Lezer',
     code: lezerCode,
+  })
+
+  void setupView({
+    mount: getOrCreateElement('editor-pierre-highlights'),
+    plugin: () => {
+      return import('./pierre-highlights').then(
+        (mod) => mod.pierreHighlightsPlugin,
+      )
+    },
+    title: 'Pierre Highlights',
+    code: pierreHighlightsCode,
   })
 
   void setupView({

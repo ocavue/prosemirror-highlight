@@ -26,6 +26,9 @@ importers:
       '@ocavue/tsconfig':
         specifier: ^0.7.1
         version: 0.7.1
+      '@pierre/highlights':
+        specifier: ^0.7.0
+        version: 0.7.0
       '@shikijs/types':
         specifier: ^4.6.1
         version: 4.6.1
@@ -784,6 +787,9 @@ packages:
 
   '@oxc-project/types@0.161.0':
     resolution: {integrity: sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg==}
+
+  '@pierre/highlights@0.7.0':
+    resolution: {integrity: sha512-ALiK8nPxIRwgJbQonY4xNxIpakVidT9WYsYZ55JQVlI9jGGdpWB/tvllzseU1TMQTxfmJhOT2UISFz2agL2fEw==}
 
   '@pkgr/core@0.3.6':
     resolution: {integrity: sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==}
@@ -3596,6 +3602,8 @@ snapshots:
   '@ocavue/tsconfig@0.7.1': {}
 
   '@oxc-project/types@0.161.0': {}
+
+  '@pierre/highlights@0.7.0': {}
 
   '@pkgr/core@0.3.6': {}
 

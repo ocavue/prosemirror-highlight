@@ -224,6 +224,68 @@ export const sugarHighPlugin = createHighlightPlugin({ parser })
 
 </details>
 
+### With [Highlights] (from Pierre)
+
+<details>
+<summary>Static loading of a fixed set of languages</summary>
+
+```ts
+import { createHighlighter } from '@pierre/highlights/core'
+import python from '@pierre/highlights/langs/python'
+import typescript from '@pierre/highlights/langs/typescript'
+import pierreLight from '@pierre/highlights/themes/pierre-light'
+import { createHighlightPlugin } from 'prosemirror-highlight'
+import { createParser } from 'prosemirror-highlight/pierre-highlights'
+
+const highlighter = await createHighlighter({
+  themes: [pierreLight],
+  langs: [typescript, python],
+})
+const parser = createParser(highlighter, { theme: 'pierre-light' })
+export const pierreHighlightsPlugin = createHighlightPlugin({ parser })
+```
+
+</details>
+
+<details>
+<summary>Static loading of all languages</summary>
+
+```ts
+import * as highlights from '@pierre/highlights'
+import { createHighlightPlugin } from 'prosemirror-highlight'
+import { createParser } from 'prosemirror-highlight/pierre-highlights'
+
+const parser = createParser(highlights, { theme: highlights.pierreLight })
+export const pierreHighlightsPlugin = createHighlightPlugin({ parser })
+```
+
+</details>
+
+<details>
+<summary>Multiple themes</summary>
+
+```ts
+import { createHighlighter } from '@pierre/highlights/core'
+import typescript from '@pierre/highlights/langs/typescript'
+import { pierreDark, pierreLight } from '@pierre/highlights/themes'
+import { createHighlightPlugin } from 'prosemirror-highlight'
+import { createParser } from 'prosemirror-highlight/pierre-highlights'
+
+const highlighter = await createHighlighter({
+  themes: [pierreLight, pierreDark],
+  langs: [typescript],
+})
+const parser = createParser(highlighter, {
+  themes: { light: 'pierre-light', dark: 'pierre-dark' },
+  defaultColor: 'light-dark()',
+})
+export const pierreHighlightsPlugin = createHighlightPlugin({ parser })
+```
+
+</details>
+
+The `--prosemirror-highlight` and `--prosemirror-highlight-bg` CSS variables are set to the `<pre>` element, in the same way as with Shiki. With `defaultColor: false`, the CSS variables of each theme are set instead.
+
 ## Line Numbers
 
 You can add line numbers to code blocks by wrapping any parser with `withLineNumbers`:
@@ -268,3 +330,4 @@ MIT
 [Lezer]: https://lezer.codemirror.net
 [Prism]: https://github.com/PrismJS/prism
 [Sugar high]: https://github.com/huozhi/sugar-high
+[Highlights]: https://diffs.com/docs#highlights
