@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.1](https://github.com/ocavue/prosemirror-highlight/compare/v0.18.0...v0.18.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* add `@pierre/highlights` parser ([84e8217](https://github.com/ocavue/prosemirror-highlight/commit/84e821759c8ea69a7c26d1a809f269f4ce60edc6))
+
 ## [0.18.0](https://github.com/ocavue/prosemirror-highlight/compare/v0.17.0...v0.18.0) (2026-12-14)
 
 
