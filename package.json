@@ -126,7 +126,7 @@
     "@lezer/css": "^1.3.9",
     "@lezer/highlight": "^1.2.5",
     "@lezer/javascript": "^1.5.7",
-    "@ocavue/eslint-config": "^4.26.0",
+    "@ocavue/eslint-config": "^4.27.1",
     "@ocavue/tsconfig": "^0.7.1",
     "@pierre/highlights": "^0.7.0",
     "@shikijs/types": "^4.6.1",
