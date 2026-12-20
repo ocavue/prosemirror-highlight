@@ -1116,6 +1116,12 @@ a:focus-visible {
   }
 }
 
+@media (max-width: 768px) {
+  .nav-btn-section {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .topbar-inner {
     padding: 12px 16px;
@@ -1125,9 +1131,6 @@ a:focus-visible {
   }
   .hero {
     padding: 36px 0 44px;
-  }
-  .section-block {
-    scroll-margin-top: 124px;
   }
   .install-cmd {
     font-size: 12px;
