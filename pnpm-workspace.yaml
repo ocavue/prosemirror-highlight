@@ -3,3 +3,13 @@ allowBuilds:
   workerd: false
 
 ignoreWorkspaceRootCheck: true
+
+minimumReleaseAgeExclude:
+  - '@shikijs/core@4.8.2'
+  - '@shikijs/engine-javascript@4.8.2'
+  - '@shikijs/engine-oniguruma@4.8.2'
+  - '@shikijs/langs@4.8.2'
+  - '@shikijs/primitive@4.8.2'
+  - '@shikijs/themes@4.8.2'
+  - '@shikijs/types@4.8.2'
+  - shiki@4.8.2
