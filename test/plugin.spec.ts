@@ -528,12 +528,12 @@ describe('createHighlightPlugin', () => {
       >
         <pre
           data-language="typescript"
-          style="--custom-prefix-light: #24292e; --custom-prefix-dark: #e1e4e8; --custom-prefix-dim: #adbac7; --custom-prefix-light-bg: #fff; --custom-prefix-dark-bg: #24292e; --custom-prefix-dim-bg: #22272e;"
+          style="--custom-prefix-light: #24292e; --custom-prefix-dark: #e1e4e8; --custom-prefix-dim: #d1d7e0; --custom-prefix-light-bg: #fff; --custom-prefix-dark-bg: #24292e; --custom-prefix-dim-bg: #212830;"
         >
           <code>
             <span
               class="shiki"
-              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #ADBAC7;"
+              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #D1D7E0;"
             >
               console.
             </span>
@@ -545,7 +545,7 @@ describe('createHighlightPlugin', () => {
             </span>
             <span
               class="shiki"
-              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #ADBAC7;"
+              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #D1D7E0;"
             >
               (
             </span>
@@ -569,7 +569,7 @@ describe('createHighlightPlugin', () => {
             </span>
             <span
               class="shiki"
-              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #ADBAC7;"
+              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #D1D7E0;"
             >
               );
             </span>
@@ -577,18 +577,18 @@ describe('createHighlightPlugin', () => {
         </pre>
         <pre
           data-language="python"
-          style="--custom-prefix-light: #24292e; --custom-prefix-dark: #e1e4e8; --custom-prefix-dim: #adbac7; --custom-prefix-light-bg: #fff; --custom-prefix-dark-bg: #24292e; --custom-prefix-dim-bg: #22272e;"
+          style="--custom-prefix-light: #24292e; --custom-prefix-dark: #e1e4e8; --custom-prefix-dim: #d1d7e0; --custom-prefix-light-bg: #fff; --custom-prefix-dark-bg: #24292e; --custom-prefix-dim-bg: #212830;"
         >
           <code>
             <span
               class="shiki"
-              style="--custom-prefix-light: #005CC5; --custom-prefix-dark: #79B8FF; --custom-prefix-dim: #6CB6FF;"
+              style="--custom-prefix-light: #005CC5; --custom-prefix-dark: #79B8FF; --custom-prefix-dim: #DCBDFB;"
             >
               print
             </span>
             <span
               class="shiki"
-              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #ADBAC7;"
+              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #D1D7E0;"
             >
               (
             </span>
@@ -600,7 +600,7 @@ describe('createHighlightPlugin', () => {
             </span>
             <span
               class="shiki"
-              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #ADBAC7;"
+              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #D1D7E0;"
             >
               ,
             </span>
@@ -612,7 +612,7 @@ describe('createHighlightPlugin', () => {
             </span>
             <span
               class="shiki"
-              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #ADBAC7;"
+              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #D1D7E0;"
             >
               ,
             </span>
@@ -624,7 +624,7 @@ describe('createHighlightPlugin', () => {
             </span>
             <span
               class="shiki"
-              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #ADBAC7;"
+              style="--custom-prefix-light: #24292E; --custom-prefix-dark: #E1E4E8; --custom-prefix-dim: #D1D7E0;"
             >
               )
             </span>
