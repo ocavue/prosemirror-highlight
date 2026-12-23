@@ -33,7 +33,7 @@ describe('shikiLazyPlugin', () => {
       >
         <pre
           data-language="javascript"
-          style="--prosemirror-highlight: #adbac7; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #22272e; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
+          style="--prosemirror-highlight: #d1d7e0; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #212830; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
         >
           <code>
             <span
@@ -81,7 +81,7 @@ describe('shikiLazyPlugin', () => {
       >
         <pre
           data-language="plaintext"
-          style="--prosemirror-highlight: #adbac7; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #22272e; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
+          style="--prosemirror-highlight: #d1d7e0; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #212830; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
         >
           <code>
             <span class="shiki">
@@ -131,7 +131,7 @@ describe('shikiLazyPlugin', () => {
       >
         <pre
           data-language="javascript"
-          style="--prosemirror-highlight: #adbac7; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #22272e; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
+          style="--prosemirror-highlight: #d1d7e0; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #212830; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
         >
           <code>
             <span
@@ -161,7 +161,7 @@ describe('shikiLazyPlugin', () => {
         </pre>
         <pre
           data-language="javascript"
-          style="--prosemirror-highlight: #adbac7; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #22272e; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
+          style="--prosemirror-highlight: #d1d7e0; --shiki-light: #24292e; --shiki-dark: #e1e4e8; --prosemirror-highlight-bg: #212830; --shiki-light-bg: #fff; --shiki-dark-bg: #24292e;"
         >
           <code>
             <span
