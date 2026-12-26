@@ -213,8 +213,6 @@ describe('incremental updates', () => {
   })
 
   it('can apply two steps that replace the start of a parent node', () => {
-    // With `tr.mapping`, which has two step maps here, `DecorationSet.map`
-    // returns a wrong position.
     const t = setup(
       nodes.doc([
         nodes.paragraph([nodes.text('ab')]),
