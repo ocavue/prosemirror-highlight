@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
-import { Plugin, PluginKey, Transaction } from 'prosemirror-state'
+import { Plugin, PluginKey, type Transaction } from 'prosemirror-state'
 import { Mapping, StepMap } from 'prosemirror-transform'
 import { type Decoration, DecorationSet } from 'prosemirror-view'
 
@@ -36,18 +36,14 @@ const REFRESH_META = 'prosemirror-highlight-refresh'
 
 const MAX_ATTEMPTS = 10
 
-
-// FIXME 1: never write "tr.getMeta(XXXX_META) as YYYY" because it's hard to maintain and easy to break. Instead, use a function that returns the correct type. Scan the whole codebase for "tr.getMeta(XXXX_META) as YYYY" and replace them with a function that returns the correct type like this. Same for "tr.setMeta(XXXX_META, meta)".
-// FIXME 2: why do we need "true" here? If it is just for backward_compatibility, then we can just delete it.
-function getRefreshMeta(tr: Transaction): Settled | true | undefined {
-  return tr.getMeta(REFRESH_META) as Settled | true | undefined
+function getRefreshMeta(tr: Transaction): Settled | undefined {
+  const meta: unknown = tr.getMeta(REFRESH_META)
+  return meta instanceof Map ? (meta as Settled) : undefined
 }
 
-function setRefreshMeta(tr: Transaction, meta: Settled | true): Transaction {
+function setRefreshMeta(tr: Transaction, meta: Settled): Transaction {
   return tr.setMeta(REFRESH_META, meta)
 }
-
-
 
 /**
  * Creates a plugin that highlights the contents of all nodes (via Decorations)
@@ -152,7 +148,8 @@ export function createHighlightPlugin({
         })
       },
       apply: (tr, value) => {
-        if (!tr.docChanged && !tr.getMeta(REFRESH_META)) {
+        const settled = getRefreshMeta(tr)
+        if (!tr.docChanged && !settled) {
           return value
         }
 
@@ -179,8 +176,6 @@ export function createHighlightPlugin({
 
         // A pending node in a changed range maps as deleted. `findTargets`
         // already returned it if it still exists.
-        const meta: unknown = tr.getMeta(REFRESH_META)
-        const settled = meta instanceof Map ? (meta as Settled) : undefined
         const pending = new Map<number, Promise<void>>()
         const attempts = new Map<number, number>()
         for (const [oldPos, promise] of value.pending) {
@@ -190,9 +185,7 @@ export function createHighlightPlugin({
             continue
           }
           const count = value.attempts.get(oldPos)!
-          if (meta && !settled) {
-            targets.push([doc.nodeAt(pos)!, pos, 0])
-          } else if (rejected == null) {
+          if (rejected == null) {
             pending.set(pos, promise)
             attempts.set(pos, count)
           } else if (count < MAX_ATTEMPTS) {
@@ -221,7 +214,7 @@ export function createHighlightPlugin({
         for (const promise of meta.keys()) {
           watched.delete(promise)
         }
-        view.dispatch(view.state.tr.setMeta(REFRESH_META, meta))
+        view.dispatch(setRefreshMeta(view.state.tr, meta))
       }
 
       const settle = (

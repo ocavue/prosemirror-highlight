@@ -363,38 +363,13 @@ describe('pending parsers', () => {
     )
   })
 
-  it('parses every pending code block again on a refresh without promises', () => {
-    const promises = { js: Promise.resolve(), py: Promise.resolve() }
-    const t = setup(doc, (options) => {
-      return promises[options.language as 'js' | 'py']
-    })
-    expect(
-      t.apply((tr) => tr.setMeta('prosemirror-highlight-refresh', true)),
-    ).toEqual(['a', 'b'])
-    expect(t.pluginState().attempts).toEqual(
-      new Map([
-        [4, 1],
-        [7, 1],
-      ]),
-    )
-  })
-
-  it('keeps a pending code block after 10 refreshes without promises', () => {
+  it('ignores a refresh without promises', () => {
     const promise = Promise.resolve()
     const t = setupPending(promise)
-    for (let i = 0; i < 10; i++) {
-      expect(
-        t.apply((tr) => tr.setMeta('prosemirror-highlight-refresh', true)),
-      ).toEqual(['b'])
-    }
-    expect(t.pluginState().pending).toEqual(new Map([[7, promise]]))
-  })
-
-  it('parses every pending code block again on a refresh with any value', () => {
-    const t = setupPending(Promise.resolve())
     expect(
-      t.apply((tr) => tr.setMeta('prosemirror-highlight-refresh', {})),
-    ).toEqual(['b'])
+      t.apply((tr) => tr.setMeta('prosemirror-highlight-refresh', true)),
+    ).toEqual([])
+    expect(t.pluginState().pending).toEqual(new Map([[7, promise]]))
   })
 
   it('forgets a pending code block when its promise rejects', () => {
