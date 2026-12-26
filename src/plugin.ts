@@ -181,15 +181,16 @@ export function createHighlightPlugin({
         for (const [oldPos, promise] of value.pending) {
           const { deleted, pos } = mapping.mapResult(oldPos, 1)
           const rejected = settled?.get(promise)
-          if (deleted || rejected) {
+          const node = doc.nodeAt(pos)
+          if (deleted || rejected || !node) {
             continue
           }
-          const count = value.attempts.get(oldPos)!
+          const count = value.attempts.get(oldPos) ?? 0
           if (rejected == null) {
             pending.set(pos, promise)
             attempts.set(pos, count)
           } else if (count < MAX_ATTEMPTS) {
-            targets.push([doc.nodeAt(pos)!, pos, count])
+            targets.push([node, pos, count])
           } else {
             console.error(
               `[prosemirror-highlight] The parser returned a promise ${MAX_ATTEMPTS} times for the same node`,
@@ -238,7 +239,8 @@ export function createHighlightPlugin({
       }
 
       const watch = () => {
-        for (const promise of key.getState(view.state)!.pending.values()) {
+        const pending = key.getState(view.state)?.pending.values() ?? []
+        for (const promise of pending) {
           if (watched.has(promise)) {
             continue
           }
@@ -261,7 +263,7 @@ export function createHighlightPlugin({
     },
     props: {
       decorations(this, state) {
-        return this.getState(state)!.decorations
+        return this.getState(state)?.decorations
       },
     },
   })
