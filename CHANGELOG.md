@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.2](https://github.com/ocavue/prosemirror-highlight/compare/v0.18.1...v0.18.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* parse a pending node again only when its promise resolves ([#182](https://github.com/ocavue/prosemirror-highlight/issues/182)) ([1de81d3](https://github.com/ocavue/prosemirror-highlight/commit/1de81d3b6704aef6a7bf3aebf3d93086fb099b7f))
+
 ## [0.18.1](https://github.com/ocavue/prosemirror-highlight/compare/v0.18.0...v0.18.1) (2026-12-20)
 
 
