@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
-import { EditorState, type Plugin, type Transaction } from 'prosemirror-state'
+import { EditorState, Plugin, type Transaction } from 'prosemirror-state'
 import { findWrapping, liftTarget } from 'prosemirror-transform'
 import { Decoration, EditorView } from 'prosemirror-view'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -291,11 +291,11 @@ describe('pending parsers', () => {
     nodes.codeBlock('py', 'b'),
   ])
 
-  const settle = (promise: Promise<void>, rejected: boolean) => {
+  const settle = (promise: Promise<void>, result: 'resolved' | 'rejected') => {
     return (tr: Transaction) => {
       return tr.setMeta(
         'prosemirror-highlight-refresh',
-        new Map([[promise, rejected]]),
+        new Map([[promise, result]]),
       )
     }
   }
@@ -336,7 +336,7 @@ describe('pending parsers', () => {
     })
 
     ready = true
-    expect(t.apply(settle(promise, false))).toEqual(['b'])
+    expect(t.apply(settle(promise, 'resolved'))).toEqual(['b'])
     expect(t.pluginState().pending).toEqual(new Map())
     expect(t.pluginState().attempts).toEqual(new Map())
     expect(t.decorations()).toEqual(t.fresh())
@@ -347,8 +347,8 @@ describe('pending parsers', () => {
     const t = setup(doc, (options) => {
       return promises[options.language as 'js' | 'py']
     })
-    expect(t.apply(settle(promises.js, false))).toEqual(['a'])
-    expect(t.apply(settle(Promise.resolve(), false))).toEqual([])
+    expect(t.apply(settle(promises.js, 'resolved'))).toEqual(['a'])
+    expect(t.apply(settle(Promise.resolve(), 'resolved'))).toEqual([])
     expect(t.pluginState().pending).toEqual(
       new Map([
         [4, promises.js],
@@ -375,7 +375,7 @@ describe('pending parsers', () => {
   it('forgets a pending code block when its promise rejects', () => {
     const promise = Promise.resolve()
     const t = setupPending(promise)
-    expect(t.apply(settle(promise, true))).toEqual([])
+    expect(t.apply(settle(promise, 'rejected'))).toEqual([])
     expect(t.pluginState().pending).toEqual(new Map())
     expect(t.pluginState().attempts).toEqual(new Map())
     expect(t.apply((tr) => tr.insertText('x', 1))).toEqual([])
@@ -388,12 +388,12 @@ describe('pending parsers', () => {
     const promise = Promise.resolve()
     const t = setupPending(promise)
     for (let i = 2; i <= 10; i++) {
-      expect(t.apply(settle(promise, false))).toEqual(['b'])
+      expect(t.apply(settle(promise, 'resolved'))).toEqual(['b'])
       expect(t.pluginState().attempts).toEqual(new Map([[7, i]]))
     }
     expect(spy).not.toHaveBeenCalled()
 
-    expect(t.apply(settle(promise, false))).toEqual([])
+    expect(t.apply(settle(promise, 'resolved'))).toEqual([])
     expect(t.pluginState().pending).toEqual(new Map())
     expect(t.pluginState().attempts).toEqual(new Map())
     expect(spy).toHaveBeenCalledTimes(1)
@@ -494,6 +494,40 @@ describe('view', () => {
       '3 pending',
     ])
     expect(t.calls).toEqual(['a', 'b', 'a'])
+  })
+
+  it('refreshes once when two promises settle before a frame', async () => {
+    const t = setupView(
+      nodes.doc([nodes.codeBlock('js', 'a'), nodes.codeBlock('py', 'b')]),
+      () => Promise.reject(new Error('test')),
+    )
+    const dispatch = vi.spyOn(t.view, 'dispatch')
+    await waitForRefresh()
+
+    expect(t.spy).toHaveBeenCalledTimes(2)
+    expect(dispatch).toHaveBeenCalledTimes(1)
+  })
+
+  it('logs a rejection once when a plugin filters the refresh', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => spy.mockRestore())
+
+    const promise = Promise.reject(new Error('test'))
+    const state = EditorState.create({
+      doc: nodes.doc([nodes.codeBlock('js', 'a')]),
+      plugins: [
+        createHighlightPlugin({ parser: () => promise }),
+        new Plugin({ filterTransaction: () => false }),
+      ],
+    })
+    const view = new EditorView(document.createElement('div'), { state })
+    onTestFinished(() => view.destroy())
+    const dispatch = vi.spyOn(view, 'dispatch')
+    await waitForRefresh()
+    await waitForRefresh()
+
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(dispatch).toHaveBeenCalledTimes(1)
   })
 
   it('parses a code block once when each promise rejects', async () => {

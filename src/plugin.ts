@@ -30,7 +30,7 @@ export interface HighlightPluginState {
 
 type Target = [node: ProseMirrorNode, pos: number, attempts: number]
 
-type Settled = Map<Promise<void>, boolean>
+type Settled = Map<Promise<void>, 'resolved' | 'rejected'>
 
 const REFRESH_META = 'prosemirror-highlight-refresh'
 
@@ -180,13 +180,13 @@ export function createHighlightPlugin({
         const attempts = new Map<number, number>()
         for (const [oldPos, promise] of value.pending) {
           const { deleted, pos } = mapping.mapResult(oldPos, 1)
-          const rejected = settled?.get(promise)
+          const result = settled?.get(promise)
           const node = doc.nodeAt(pos)
-          if (deleted || rejected || !node) {
+          if (deleted || result === 'rejected' || !node) {
             continue
           }
           const count = value.attempts.get(oldPos) ?? 0
-          if (rejected == null) {
+          if (!result) {
             pending.set(pos, promise)
             attempts.set(pos, count)
           } else if (count < MAX_ATTEMPTS) {
@@ -220,19 +220,19 @@ export function createHighlightPlugin({
 
       const settle = (
         promise: Promise<void>,
-        rejected: boolean,
+        result: 'resolved' | 'rejected',
         error: unknown,
       ) => {
         if (destroyed) {
           return
         }
-        if (rejected) {
+        if (result === 'rejected') {
           console.error(
             '[prosemirror-highlight] Error resolving parser:',
             error,
           )
         }
-        settled.set(promise, rejected)
+        settled.set(promise, result)
         if (settled.size === 1) {
           view.dom.ownerDocument.defaultView?.requestAnimationFrame(refresh)
         }
@@ -246,8 +246,8 @@ export function createHighlightPlugin({
           }
           watched.add(promise)
           promise.then(
-            () => settle(promise, false, undefined),
-            (error: unknown) => settle(promise, true, error),
+            () => settle(promise, 'resolved', undefined),
+            (error: unknown) => settle(promise, 'rejected', error),
           )
         }
       }
@@ -255,7 +255,11 @@ export function createHighlightPlugin({
       watch()
 
       return {
-        update: watch,
+        update: (_, prevState) => {
+          if (key.getState(view.state) !== key.getState(prevState)) {
+            watch()
+          }
+        },
         destroy: () => {
           destroyed = true
         },
