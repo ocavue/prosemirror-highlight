@@ -6,7 +6,7 @@ import { schema } from '../playground/schema'
 import { createHighlightPlugin } from '../src/plugin'
 import type { Parser } from '../src/types'
 
-import { setupNodes } from './helpers'
+import { setupNodes, waitForFrame } from './helpers'
 
 describe('createHighlightPlugin', () => {
   afterEach(() => {
@@ -34,11 +34,11 @@ describe('createHighlightPlugin', () => {
     const view = new EditorView(document.createElement('div'), { state })
     const dispatch = vi.spyOn(view, 'dispatch')
 
-    // The parser resolves only after the view is gone, which is what happens
-    // when an async grammar finishes loading post-unmount.
-    view.destroy()
+    // The promise resolves, and the view is gone before the next frame.
     resolveParse()
-    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    await Promise.resolve()
+    view.destroy()
+    await waitForFrame()
 
     expect(view.isDestroyed).toBe(true)
     expect(dispatch).not.toHaveBeenCalled()

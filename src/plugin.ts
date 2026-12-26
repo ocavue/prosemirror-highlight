@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
-import { Plugin, PluginKey } from 'prosemirror-state'
+import { Plugin, PluginKey, type Transaction } from 'prosemirror-state'
 import { Mapping, StepMap } from 'prosemirror-transform'
 import { type Decoration, DecorationSet } from 'prosemirror-view'
 
@@ -20,11 +20,32 @@ export interface HighlightPluginState {
    * highlighter, keyed by the position of the node.
    */
   pending: Map<number, Promise<void>>
+
+  /**
+   * The number of parser calls for each node in `pending` since the node
+   * last changed, keyed by the position of the node.
+   */
+  attempts: Map<number, number>
 }
 
-type NodeWithPos = [node: ProseMirrorNode, pos: number]
+type Target = [node: ProseMirrorNode, pos: number, attempts: number]
+
+type SettledResult = 'resolved' | 'rejected'
+
+type Settled = Map<Promise<void>, SettledResult>
 
 const REFRESH_META = 'prosemirror-highlight-refresh'
+
+const MAX_ATTEMPTS = 10
+
+function getRefreshMeta(tr: Transaction): Settled | undefined {
+  const meta: unknown = tr.getMeta(REFRESH_META)
+  return meta instanceof Map ? (meta as Settled) : undefined
+}
+
+function setRefreshMeta(tr: Transaction, meta: Settled): Transaction {
+  return tr.setMeta(REFRESH_META, meta)
+}
 
 /**
  * Creates a plugin that highlights the contents of all nodes (via Decorations)
@@ -60,11 +81,11 @@ export function createHighlightPlugin({
     doc: ProseMirrorNode,
     from: number,
     to: number,
-  ): NodeWithPos[] => {
-    const targets: NodeWithPos[] = []
+  ): Target[] => {
+    const targets: Target[] = []
     doc.nodesBetween(from, to, (node, pos) => {
       if (node.inlineContent && nodeTypes.includes(node.type.name)) {
-        targets.push([node, pos])
+        targets.push([node, pos, 0])
         return false
       }
     })
@@ -72,18 +93,17 @@ export function createHighlightPlugin({
   }
 
   /**
-   * Parses the target nodes and adds their decorations to the set. The set
-   * must hold no decorations for these nodes.
+   * Parses the target nodes and adds their results to the state. The state
+   * must hold no decorations and no promise for these nodes.
    */
   const parseTargets = (
     doc: ProseMirrorNode,
-    targets: NodeWithPos[],
-    decorations: DecorationSet,
+    targets: Target[],
+    { decorations, pending, attempts }: HighlightPluginState,
   ): HighlightPluginState => {
     const added: Decoration[][] = []
-    const pending = new Map<number, Promise<void>>()
 
-    for (const [node, pos] of targets) {
+    for (const [node, pos, previousAttempts] of targets) {
       try {
         const parsed = parser({
           content: node.textContent,
@@ -95,6 +115,7 @@ export function createHighlightPlugin({
           added.push(parsed)
         } else if (parsed instanceof Promise) {
           pending.set(pos, parsed)
+          attempts.set(pos, previousAttempts + 1)
         } else {
           console.error(
             `[prosemirror-highlight] Invalid parser result:`,
@@ -109,7 +130,11 @@ export function createHighlightPlugin({
       }
     }
 
-    return { decorations: decorations.add(doc, added.flat()), pending }
+    return {
+      decorations: decorations.add(doc, added.flat()),
+      pending,
+      attempts,
+    }
   }
 
   return new Plugin<HighlightPluginState>({
@@ -118,10 +143,15 @@ export function createHighlightPlugin({
       init(_, instance) {
         const doc = instance.doc
         const targets = findTargets(doc, 0, doc.content.size)
-        return parseTargets(doc, targets, DecorationSet.empty)
+        return parseTargets(doc, targets, {
+          decorations: DecorationSet.empty,
+          pending: new Map(),
+          attempts: new Map(),
+        })
       },
       apply: (tr, value) => {
-        if (!tr.docChanged && !tr.getMeta(REFRESH_META)) {
+        const settled = getRefreshMeta(tr)
+        if (!tr.docChanged && !settled) {
           return value
         }
 
@@ -146,55 +176,100 @@ export function createHighlightPlugin({
           return findTargets(doc, range.newFrom, range.newTo)
         })
 
-        // Parse every pending node again: its highlighter may be ready now. A
-        // pending node in a changed range maps as deleted. `findTargets`
+        // A pending node in a changed range maps as deleted. `findTargets`
         // already returned it if it still exists.
-        for (const oldPos of value.pending.keys()) {
+        const pending = new Map<number, Promise<void>>()
+        const attempts = new Map<number, number>()
+        for (const [oldPos, promise] of value.pending) {
           const { deleted, pos } = mapping.mapResult(oldPos, 1)
-          if (!deleted) {
-            targets.push([doc.nodeAt(pos)!, pos])
+          const result = settled?.get(promise)
+          const node = doc.nodeAt(pos)
+          if (deleted || result === 'rejected' || !node) {
+            continue
+          }
+          const count = value.attempts.get(oldPos) ?? 0
+          if (!result) {
+            pending.set(pos, promise)
+            attempts.set(pos, count)
+          } else if (count < MAX_ATTEMPTS) {
+            targets.push([node, pos, count])
+          } else {
+            console.error(
+              `[prosemirror-highlight] The parser returned a promise ${MAX_ATTEMPTS} times for the same node`,
+            )
           }
         }
 
-        return parseTargets(doc, targets, decorations)
+        return parseTargets(doc, targets, { decorations, pending, attempts })
       },
     },
     view: (view) => {
-      const seen = new WeakSet<Promise<void>>()
-      let waiting = 0
+      const watched = new WeakSet<Promise<void>>()
+      let settled: Settled = new Map()
+      let destroyed = false
 
-      // Refreshes the decorations when every promise has settled.
-      const settle = () => {
-        waiting--
-        if (waiting === 0 && !view.isDestroyed) {
-          view.dispatch(view.state.tr.setMeta(REFRESH_META, true))
+      const refresh = () => {
+        if (destroyed) {
+          return
+        }
+        const meta = settled
+        settled = new Map()
+        for (const promise of meta.keys()) {
+          watched.delete(promise)
+        }
+        view.dispatch(setRefreshMeta(view.state.tr, meta))
+      }
+
+      const settle = (
+        promise: Promise<void>,
+        result: SettledResult,
+        error: unknown,
+      ) => {
+        if (destroyed) {
+          return
+        }
+        if (result === 'rejected') {
+          console.error(
+            '[prosemirror-highlight] Error resolving parser:',
+            error,
+          )
+        }
+        settled.set(promise, result)
+        if (settled.size === 1) {
+          view.dom.ownerDocument.defaultView?.requestAnimationFrame(refresh)
         }
       }
 
-      const check = () => {
-        for (const promise of key.getState(view.state)!.pending.values()) {
-          if (seen.has(promise)) {
+      const watch = () => {
+        const pending = key.getState(view.state)?.pending.values() ?? []
+        for (const promise of pending) {
+          if (watched.has(promise)) {
             continue
           }
-          seen.add(promise)
-          waiting++
-          promise.then(settle, (error) => {
-            console.error(
-              '[prosemirror-highlight] Error resolving parser:',
-              error,
-            )
-            settle()
-          })
+          watched.add(promise)
+          promise.then(
+            () => settle(promise, 'resolved', undefined),
+            (error: unknown) => settle(promise, 'rejected', error),
+          )
         }
       }
 
-      check()
+      watch()
 
-      return { update: check }
+      return {
+        update: (_, prevState) => {
+          if (key.getState(view.state) !== key.getState(prevState)) {
+            watch()
+          }
+        },
+        destroy: () => {
+          destroyed = true
+        },
+      }
     },
     props: {
       decorations(this, state) {
-        return this.getState(state)!.decorations
+        return this.getState(state)?.decorations
       },
     },
   })

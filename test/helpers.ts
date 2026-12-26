@@ -45,3 +45,9 @@ export function setupNodes(schema: Schema) {
 
   return { doc, codeBlock, paragraph, text, blockquote }
 }
+
+export function waitForFrame(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    requestAnimationFrame(() => resolve())
+  })
+}

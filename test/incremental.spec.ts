@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
-import { EditorState, type Plugin, type Transaction } from 'prosemirror-state'
+import { EditorState, Plugin, type Transaction } from 'prosemirror-state'
 import { findWrapping, liftTarget } from 'prosemirror-transform'
 import { Decoration, EditorView } from 'prosemirror-view'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -8,7 +8,7 @@ import { schema } from '../playground/schema'
 import { createHighlightPlugin, type HighlightPluginState } from '../src/plugin'
 import type { Parser, ParserOptions } from '../src/types'
 
-import { inlineSchema, setupNodes } from './helpers'
+import { inlineSchema, setupNodes, waitForFrame } from './helpers'
 
 const nodes = setupNodes(schema)
 
@@ -284,13 +284,48 @@ describe('incremental updates', () => {
 })
 
 describe('pending parsers', () => {
+  // Positions: paragraph 0-4, code block 4-7, code block 7-10
   const doc = nodes.doc([
     nodes.paragraph([nodes.text('ab')]),
     nodes.codeBlock('js', 'a'),
     nodes.codeBlock('py', 'b'),
   ])
 
-  it('parses a pending code block again on each change and on refresh', () => {
+  const settle = (promise: Promise<void>, result: 'resolved' | 'rejected') => {
+    return (tr: Transaction) => {
+      return tr.setMeta(
+        'prosemirror-highlight-refresh',
+        new Map([[promise, result]]),
+      )
+    }
+  }
+
+  const setupPending = (promise: Promise<void>) => {
+    return setup(doc, (options) => {
+      return options.language === 'py' ? promise : parseWords(options)
+    })
+  }
+
+  it('keeps a pending code block when another node changes', () => {
+    const promise = Promise.resolve()
+    const t = setupPending(promise)
+    expect(t.pluginState().pending).toEqual(new Map([[7, promise]]))
+    expect(t.pluginState().attempts).toEqual(new Map([[7, 1]]))
+
+    expect(t.apply((tr) => tr.insertText('x', 1))).toEqual([])
+    expect(t.pluginState().pending).toEqual(new Map([[8, promise]]))
+    expect(t.pluginState().attempts).toEqual(new Map([[8, 1]]))
+  })
+
+  it('parses a pending code block again when it changes', () => {
+    const promise = Promise.resolve()
+    const t = setupPending(promise)
+    expect(t.apply((tr) => tr.insertText('c', 8))).toEqual(['cb'])
+    expect(t.pluginState().pending).toEqual(new Map([[7, promise]]))
+    expect(t.pluginState().attempts).toEqual(new Map([[7, 1]]))
+  })
+
+  it('parses a pending code block again when its promise resolves', () => {
     let ready = false
     const promise = Promise.resolve()
     const t = setup(doc, (options) => {
@@ -300,61 +335,121 @@ describe('pending parsers', () => {
       return parseWords(options)
     })
 
-    const pending = () => t.pluginState().pending
-    expect(pending()).toEqual(new Map([[7, promise]]))
-
-    // A change in another node moves the pending code block.
-    expect(t.apply((tr) => tr.insertText('x', 1))).toEqual(['b'])
-    expect(pending()).toEqual(new Map([[8, promise]]))
-
-    // A change in the pending code block parses it once.
-    expect(t.apply((tr) => tr.insertText('c', 9))).toEqual(['cb'])
-    expect(pending()).toEqual(new Map([[8, promise]]))
-
     ready = true
-    expect(
-      t.apply((tr) => tr.setMeta('prosemirror-highlight-refresh', true)),
-    ).toEqual(['cb'])
-    expect(pending()).toEqual(new Map())
+    expect(t.apply(settle(promise, 'resolved'))).toEqual(['b'])
+    expect(t.pluginState().pending).toEqual(new Map())
+    expect(t.pluginState().attempts).toEqual(new Map())
     expect(t.decorations()).toEqual(t.fresh())
   })
 
-  it('forgets a pending code block that is deleted', () => {
-    const promise = Promise.resolve()
+  it('keeps a pending code block when another promise resolves', () => {
+    const promises = { js: Promise.resolve(), py: Promise.resolve() }
     const t = setup(doc, (options) => {
-      return options.language === 'py' ? promise : parseWords(options)
+      return promises[options.language as 'js' | 'py']
     })
+    expect(t.apply(settle(promises.js, 'resolved'))).toEqual(['a'])
+    expect(t.apply(settle(Promise.resolve(), 'resolved'))).toEqual([])
+    expect(t.pluginState().pending).toEqual(
+      new Map([
+        [4, promises.js],
+        [7, promises.py],
+      ]),
+    )
+    expect(t.pluginState().attempts).toEqual(
+      new Map([
+        [4, 2],
+        [7, 1],
+      ]),
+    )
+  })
+
+  it('ignores a refresh without promises', () => {
+    const promise = Promise.resolve()
+    const t = setupPending(promise)
+    expect(
+      t.apply((tr) => tr.setMeta('prosemirror-highlight-refresh', true)),
+    ).toEqual([])
+    expect(t.pluginState().pending).toEqual(new Map([[7, promise]]))
+  })
+
+  it('forgets a pending code block when its promise rejects', () => {
+    const promise = Promise.resolve()
+    const t = setupPending(promise)
+    expect(t.apply(settle(promise, 'rejected'))).toEqual([])
+    expect(t.pluginState().pending).toEqual(new Map())
+    expect(t.pluginState().attempts).toEqual(new Map())
+    expect(t.apply((tr) => tr.insertText('x', 1))).toEqual([])
+  })
+
+  it('forgets a pending code block after 10 parser calls', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => spy.mockRestore())
+
+    const promise = Promise.resolve()
+    const t = setupPending(promise)
+    for (let i = 2; i <= 10; i++) {
+      expect(t.apply(settle(promise, 'resolved'))).toEqual(['b'])
+      expect(t.pluginState().attempts).toEqual(new Map([[7, i]]))
+    }
+    expect(spy).not.toHaveBeenCalled()
+
+    expect(t.apply(settle(promise, 'resolved'))).toEqual([])
+    expect(t.pluginState().pending).toEqual(new Map())
+    expect(t.pluginState().attempts).toEqual(new Map())
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('forgets a pending code block that is deleted', () => {
+    const t = setupPending(Promise.resolve())
     expect(t.apply((tr) => tr.delete(7, 10))).toEqual([])
     expect(t.pluginState().pending).toEqual(new Map())
+    expect(t.pluginState().attempts).toEqual(new Map())
   })
 })
 
 describe('view', () => {
-  it('refreshes when one promise resolves and another rejects', async () => {
+  const setupView = (doc: ProseMirrorNode, parser: Parser) => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     onTestFinished(() => spy.mockRestore())
 
+    const calls: string[] = []
+    const plugin = createHighlightPlugin({
+      parser: (options) => {
+        calls.push(options.content)
+        // Ends a loop of parser calls, so that the test can fail.
+        return calls.length > 100 ? [] : parser(options)
+      },
+    })
+    const state = EditorState.create({ doc, plugins: [plugin] })
+    const view = new EditorView(document.createElement('div'), { state })
+    onTestFinished(() => view.destroy())
+
+    return { view, plugin, calls, spy }
+  }
+
+  // A refresh needs one frame. A parser call that follows it, and that must
+  // not happen, needs one more.
+  const waitForRefresh = async () => {
+    await waitForFrame()
+    await waitForFrame()
+  }
+
+  it('refreshes when one promise resolves and another rejects', async () => {
     const promises = {
       js: Promise.withResolvers<void>(),
       py: Promise.withResolvers<void>(),
     }
     const settled = new Set<string>()
-    const plugin = createHighlightPlugin({
-      parser: (options) => {
+    const t = setupView(
+      nodes.doc([nodes.codeBlock('js', 'a'), nodes.codeBlock('py', 'b')]),
+      (options) => {
         const language = options.language as 'js' | 'py'
         if (!settled.has(language)) {
           return promises[language].promise
         }
         return language === 'js' ? parseWords(options) : []
       },
-    })
-    const doc = nodes.doc([
-      nodes.codeBlock('js', 'a'),
-      nodes.codeBlock('py', 'b'),
-    ])
-    const state = EditorState.create({ doc, plugins: [plugin] })
-    const view = new EditorView(document.createElement('div'), { state })
-    onTestFinished(() => view.destroy())
+    )
 
     settled.add('js')
     promises.js.resolve()
@@ -362,9 +457,164 @@ describe('view', () => {
     promises.py.reject(new Error('test'))
 
     await expect
-      .poll(() => describeDecorations(plugin, view.state))
+      .poll(() => describeDecorations(t.plugin, t.view.state))
       .toEqual(['0-3 node:js', '1-1 widget:js', '1-2 js:a'])
+    expect(t.spy).toHaveBeenCalledTimes(1)
+    expect(t.calls).toEqual(['a', 'b', 'a'])
+  })
+
+  it('refreshes when one promise resolves and another is pending', async () => {
+    const promise = Promise.withResolvers<void>()
+    const pending = new Promise<void>(() => {})
+    let ready = false
+    const t = setupView(
+      nodes.doc([nodes.codeBlock('js', 'a'), nodes.codeBlock('py', 'b')]),
+      (options) => {
+        if (options.language === 'py') {
+          return pending
+        }
+        return ready ? parseWords(options) : promise.promise
+      },
+    )
+
+    ready = true
+    promise.resolve()
+    await waitForRefresh()
+
+    expect(describeDecorations(t.plugin, t.view.state)).toEqual([
+      '0-3 node:js',
+      '1-1 widget:js',
+      '1-2 js:a',
+      '3 pending',
+    ])
+    expect(t.calls).toEqual(['a', 'b', 'a'])
+  })
+
+  it('refreshes once when two promises settle before a frame', async () => {
+    const t = setupView(
+      nodes.doc([nodes.codeBlock('js', 'a'), nodes.codeBlock('py', 'b')]),
+      () => Promise.reject(new Error('test')),
+    )
+    const dispatch = vi.spyOn(t.view, 'dispatch')
+    await waitForRefresh()
+
+    expect(t.spy).toHaveBeenCalledTimes(2)
+    expect(dispatch).toHaveBeenCalledTimes(1)
+  })
+
+  it('logs a rejection once when a plugin filters the refresh', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    onTestFinished(() => spy.mockRestore())
+
+    const promise = Promise.reject(new Error('test'))
+    const state = EditorState.create({
+      doc: nodes.doc([nodes.codeBlock('js', 'a')]),
+      plugins: [
+        createHighlightPlugin({ parser: () => promise }),
+        new Plugin({ filterTransaction: () => false }),
+      ],
+    })
+    const view = new EditorView(document.createElement('div'), { state })
+    onTestFinished(() => view.destroy())
+    const dispatch = vi.spyOn(view, 'dispatch')
+    await waitForRefresh()
+    await waitForRefresh()
+
     expect(spy).toHaveBeenCalledTimes(1)
+    expect(dispatch).toHaveBeenCalledTimes(1)
+  })
+
+  it('parses a code block once when each promise rejects', async () => {
+    const t = setupView(nodes.doc([nodes.codeBlock('js', 'a')]), () => {
+      return Promise.reject(new Error('test'))
+    })
+    await waitForRefresh()
+
+    expect(t.calls).toEqual(['a'])
+    expect(t.spy).toHaveBeenCalledTimes(1)
+    expect(describeDecorations(t.plugin, t.view.state)).toEqual([])
+  })
+
+  it('logs a rejection once when the view updates before the frame', async () => {
+    const promise = Promise.reject(new Error('test'))
+    const t = setupView(
+      nodes.doc([
+        nodes.paragraph([nodes.text('ab')]),
+        nodes.codeBlock('js', 'a'),
+      ]),
+      () => promise,
+    )
+    const dispatch = vi.spyOn(t.view, 'dispatch')
+    for (let i = 0; i < 5; i++) {
+      await Promise.resolve()
+      t.view.updateState(t.view.state.apply(t.view.state.tr.insertText('x', 1)))
+    }
+    await waitForRefresh()
+
+    expect(t.calls).toEqual(['a'])
+    expect(t.spy).toHaveBeenCalledTimes(1)
+    expect(dispatch).toHaveBeenCalledTimes(1)
+  })
+
+  it('parses a code block 10 times when each promise resolves', async () => {
+    const t = setupView(nodes.doc([nodes.codeBlock('js', 'a')]), () => {
+      return Promise.resolve()
+    })
+    await expect.poll(() => t.calls).toHaveLength(10)
+    await waitForRefresh()
+
+    expect(t.calls).toHaveLength(10)
+    expect(t.spy).toHaveBeenCalledTimes(1)
+    expect(describeDecorations(t.plugin, t.view.state)).toEqual([])
+  })
+
+  it('parses a code block 10 times when the same promise resolves', async () => {
+    const promise = Promise.resolve()
+    const t = setupView(nodes.doc([nodes.codeBlock('js', 'a')]), () => promise)
+    await expect.poll(() => t.calls).toHaveLength(10)
+    await waitForRefresh()
+
+    expect(t.calls).toHaveLength(10)
+    expect(t.spy).toHaveBeenCalledTimes(1)
+    expect(describeDecorations(t.plugin, t.view.state)).toEqual([])
+  })
+
+  it('logs a rejection once after the plugins change', async () => {
+    const promise = Promise.withResolvers<void>()
+    const t = setupView(
+      nodes.doc([nodes.codeBlock('js', 'a')]),
+      () => promise.promise,
+    )
+    const plugins = t.view.state.plugins
+    t.view.updateState(t.view.state.reconfigure({ plugins: [...plugins] }))
+    const dispatch = vi.spyOn(t.view, 'dispatch')
+    promise.reject(new Error('test'))
+    await waitForRefresh()
+
+    expect(t.spy).toHaveBeenCalledTimes(1)
+    expect(dispatch).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not throw when its iframe is removed', async () => {
+    const iframe = document.body.appendChild(document.createElement('iframe'))
+    const promise = Promise.withResolvers<void>()
+    const state = EditorState.create({
+      doc: nodes.doc([nodes.codeBlock('js', 'a')]),
+      plugins: [createHighlightPlugin({ parser: () => promise.promise })],
+    })
+    const view = new EditorView(iframe.contentDocument!.body, { state })
+    const onRejection = vi.fn((event: Event) => event.preventDefault())
+    window.addEventListener('unhandledrejection', onRejection)
+    onTestFinished(() => {
+      window.removeEventListener('unhandledrejection', onRejection)
+    })
+
+    iframe.remove()
+    promise.resolve()
+    await waitForRefresh()
+
+    expect(view.isDestroyed).toBe(false)
+    expect(onRejection).not.toHaveBeenCalled()
   })
 })
 
