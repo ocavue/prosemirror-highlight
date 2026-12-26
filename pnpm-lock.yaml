@@ -7,6 +7,19 @@ settings:
 importers:
 
   .:
+    dependencies:
+      prosemirror-model:
+        specifier: ^1.19.3
+        version: 1.25.13
+      prosemirror-state:
+        specifier: ^1.4.3
+        version: 1.4.4
+      prosemirror-transform:
+        specifier: ^1.13.0
+        version: 1.13.0
+      prosemirror-view:
+        specifier: ^1.44.4
+        version: 1.44.4
     devDependencies:
       '@lezer/common':
         specifier: ^1.5.7
@@ -65,21 +78,9 @@ importers:
       prosemirror-example-setup:
         specifier: ^1.2.4
         version: 1.2.4
-      prosemirror-model:
-        specifier: ^1.25.13
-        version: 1.25.13
       prosemirror-schema-basic:
         specifier: ^1.2.5
         version: 1.2.5
-      prosemirror-state:
-        specifier: ^1.4.4
-        version: 1.4.4
-      prosemirror-transform:
-        specifier: ^1.13.0
-        version: 1.13.0
-      prosemirror-view:
-        specifier: ^1.44.4
-        version: 1.44.4
       refractor:
         specifier: ^5.0.0
         version: 5.0.0
