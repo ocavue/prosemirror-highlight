@@ -1,5 +1,5 @@
 import type { Node as ProseMirrorNode } from 'prosemirror-model'
-import { Plugin, PluginKey } from 'prosemirror-state'
+import { Plugin, PluginKey, Transaction } from 'prosemirror-state'
 import { Mapping, StepMap } from 'prosemirror-transform'
 import { type Decoration, DecorationSet } from 'prosemirror-view'
 
@@ -35,6 +35,19 @@ type Settled = Map<Promise<void>, boolean>
 const REFRESH_META = 'prosemirror-highlight-refresh'
 
 const MAX_ATTEMPTS = 10
+
+
+// FIXME 1: never write "tr.getMeta(XXXX_META) as YYYY" because it's hard to maintain and easy to break. Instead, use a function that returns the correct type. Scan the whole codebase for "tr.getMeta(XXXX_META) as YYYY" and replace them with a function that returns the correct type like this. Same for "tr.setMeta(XXXX_META, meta)".
+// FIXME 2: why do we need "true" here? If it is just for backward_compatibility, then we can just delete it.
+function getRefreshMeta(tr: Transaction): Settled | true | undefined {
+  return tr.getMeta(REFRESH_META) as Settled | true | undefined
+}
+
+function setRefreshMeta(tr: Transaction, meta: Settled | true): Transaction {
+  return tr.setMeta(REFRESH_META, meta)
+}
+
+
 
 /**
  * Creates a plugin that highlights the contents of all nodes (via Decorations)
