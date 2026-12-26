@@ -8,7 +8,7 @@ import { schema } from '../playground/schema'
 import { createHighlightPlugin, type HighlightPluginState } from '../src/plugin'
 import type { Parser, ParserOptions } from '../src/types'
 
-import { inlineSchema, setupNodes } from './helpers'
+import { inlineSchema, setupNodes, waitForFrame } from './helpers'
 
 const nodes = setupNodes(schema)
 
@@ -425,12 +425,6 @@ describe('view', () => {
     onTestFinished(() => view.destroy())
 
     return { view, plugin, calls, spy }
-  }
-
-  const waitForFrame = () => {
-    return new Promise<void>((resolve) => {
-      requestAnimationFrame(() => resolve())
-    })
   }
 
   // A refresh needs one frame. A parser call that follows it, and that must

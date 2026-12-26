@@ -6,7 +6,7 @@ import { schema } from '../playground/schema'
 import { createHighlightPlugin } from '../src/plugin'
 import type { Parser } from '../src/types'
 
-import { setupNodes } from './helpers'
+import { setupNodes, waitForFrame } from './helpers'
 
 describe('createHighlightPlugin', () => {
   afterEach(() => {
@@ -34,13 +34,11 @@ describe('createHighlightPlugin', () => {
     const view = new EditorView(document.createElement('div'), { state })
     const dispatch = vi.spyOn(view, 'dispatch')
 
-    // The parser resolves, and the view is gone before the next frame.
+    // The promise resolves, and the view is gone before the next frame.
     resolveParse()
     await Promise.resolve()
     view.destroy()
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => resolve())
-    })
+    await waitForFrame()
 
     expect(view.isDestroyed).toBe(true)
     expect(dispatch).not.toHaveBeenCalled()

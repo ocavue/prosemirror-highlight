@@ -30,7 +30,9 @@ export interface HighlightPluginState {
 
 type Target = [node: ProseMirrorNode, pos: number, attempts: number]
 
-type Settled = Map<Promise<void>, 'resolved' | 'rejected'>
+type SettledResult = 'resolved' | 'rejected'
+
+type Settled = Map<Promise<void>, SettledResult>
 
 const REFRESH_META = 'prosemirror-highlight-refresh'
 
@@ -220,7 +222,7 @@ export function createHighlightPlugin({
 
       const settle = (
         promise: Promise<void>,
-        result: 'resolved' | 'rejected',
+        result: SettledResult,
         error: unknown,
       ) => {
         if (destroyed) {
