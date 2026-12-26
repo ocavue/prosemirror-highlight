@@ -293,9 +293,10 @@ describe('pending parsers', () => {
 
   const settle = (promise: Promise<void>, rejected: boolean) => {
     return (tr: Transaction) => {
-      return tr.setMeta('prosemirror-highlight-refresh', [
-        { promise, rejected },
-      ])
+      return tr.setMeta(
+        'prosemirror-highlight-refresh',
+        new Map([[promise, rejected]]),
+      )
     }
   }
 
@@ -376,6 +377,13 @@ describe('pending parsers', () => {
         [7, 2],
       ]),
     )
+  })
+
+  it('parses every pending code block again on a refresh with any value', () => {
+    const t = setupPending(Promise.resolve())
+    expect(
+      t.apply((tr) => tr.setMeta('prosemirror-highlight-refresh', {})),
+    ).toEqual(['b'])
   })
 
   it('forgets a pending code block when its promise rejects', () => {
@@ -511,6 +519,27 @@ describe('view', () => {
     expect(t.calls).toEqual(['a'])
     expect(t.spy).toHaveBeenCalledTimes(1)
     expect(describeDecorations(t.plugin, t.view.state)).toEqual([])
+  })
+
+  it('logs a rejection once when the view updates before the frame', async () => {
+    const promise = Promise.reject(new Error('test'))
+    const t = setupView(
+      nodes.doc([
+        nodes.paragraph([nodes.text('ab')]),
+        nodes.codeBlock('js', 'a'),
+      ]),
+      () => promise,
+    )
+    const dispatch = vi.spyOn(t.view, 'dispatch')
+    for (let i = 0; i < 5; i++) {
+      await Promise.resolve()
+      t.view.updateState(t.view.state.apply(t.view.state.tr.insertText('x', 1)))
+    }
+    await waitForRefresh()
+
+    expect(t.calls).toEqual(['a'])
+    expect(t.spy).toHaveBeenCalledTimes(1)
+    expect(dispatch).toHaveBeenCalledTimes(1)
   })
 
   it('parses a code block 10 times when each promise resolves', async () => {

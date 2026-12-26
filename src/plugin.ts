@@ -30,10 +30,7 @@ export interface HighlightPluginState {
 
 type Target = [node: ProseMirrorNode, pos: number, attempts: number]
 
-interface Settled {
-  promise: Promise<void>
-  rejected: boolean
-}
+type Settled = Map<Promise<void>, boolean>
 
 const REFRESH_META = 'prosemirror-highlight-refresh'
 
@@ -169,37 +166,27 @@ export function createHighlightPlugin({
 
         // A pending node in a changed range maps as deleted. `findTargets`
         // already returned it if it still exists.
-        const meta = tr.getMeta(REFRESH_META) as Settled[] | true | undefined
-        const settled = new Map<Promise<void>, boolean>()
-        if (Array.isArray(meta)) {
-          for (const { promise, rejected } of meta) {
-            settled.set(promise, rejected)
-          }
-        }
+        const meta = tr.getMeta(REFRESH_META) as Settled | true | undefined
         const pending = new Map<number, Promise<void>>()
         const attempts = new Map<number, number>()
         for (const [oldPos, promise] of value.pending) {
           const { deleted, pos } = mapping.mapResult(oldPos, 1)
-          if (deleted) {
+          const rejected =
+            meta instanceof Map ? meta.get(promise) : meta ? false : undefined
+          if (deleted || rejected) {
             continue
           }
           const count = value.attempts.get(oldPos)!
-          const rejected = meta === true ? false : settled.get(promise)
           if (rejected == null) {
             pending.set(pos, promise)
             attempts.set(pos, count)
-            continue
-          }
-          if (rejected) {
-            continue
-          }
-          if (count >= MAX_ATTEMPTS) {
+          } else if (count < MAX_ATTEMPTS) {
+            targets.push([doc.nodeAt(pos)!, pos, count])
+          } else {
             console.error(
               `[prosemirror-highlight] The parser returned a promise ${MAX_ATTEMPTS} times for the same node`,
             )
-            continue
           }
-          targets.push([doc.nodeAt(pos)!, pos, count])
         }
 
         return parseTargets(doc, targets, { decorations, pending, attempts })
@@ -207,13 +194,23 @@ export function createHighlightPlugin({
     },
     view: (view) => {
       const watched = new WeakSet<Promise<void>>()
-      let batch: Settled[] = []
+      let settled: Settled = new Map()
 
       const flush = () => {
-        const settled = batch
-        batch = []
+        const meta = settled
+        settled = new Map()
+        for (const promise of meta.keys()) {
+          watched.delete(promise)
+        }
         if (!view.isDestroyed) {
-          view.dispatch(view.state.tr.setMeta(REFRESH_META, settled))
+          view.dispatch(view.state.tr.setMeta(REFRESH_META, meta))
+        }
+      }
+
+      const settle = (promise: Promise<void>, rejected: boolean) => {
+        settled.set(promise, rejected)
+        if (settled.size === 1) {
+          view.dom.ownerDocument.defaultView!.requestAnimationFrame(flush)
         }
       }
 
@@ -223,23 +220,14 @@ export function createHighlightPlugin({
             continue
           }
           watched.add(promise)
-
-          const refresh = (rejected: boolean) => {
-            watched.delete(promise)
-            batch.push({ promise, rejected })
-            if (batch.length === 1) {
-              requestAnimationFrame(flush)
-            }
-          }
-
           promise.then(
-            () => refresh(false),
+            () => settle(promise, false),
             (error) => {
               console.error(
                 '[prosemirror-highlight] Error resolving parser:',
                 error,
               )
-              refresh(true)
+              settle(promise, true)
             },
           )
         }
