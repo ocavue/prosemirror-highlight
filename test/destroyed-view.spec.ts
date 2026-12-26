@@ -34,11 +34,13 @@ describe('createHighlightPlugin', () => {
     const view = new EditorView(document.createElement('div'), { state })
     const dispatch = vi.spyOn(view, 'dispatch')
 
-    // The parser resolves only after the view is gone, which is what happens
-    // when an async grammar finishes loading post-unmount.
-    view.destroy()
+    // The parser resolves, and the view is gone before the next frame.
     resolveParse()
-    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    await Promise.resolve()
+    view.destroy()
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => resolve())
+    })
 
     expect(view.isDestroyed).toBe(true)
     expect(dispatch).not.toHaveBeenCalled()

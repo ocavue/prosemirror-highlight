@@ -166,18 +166,20 @@ export function createHighlightPlugin({
 
         // A pending node in a changed range maps as deleted. `findTargets`
         // already returned it if it still exists.
-        const meta = tr.getMeta(REFRESH_META) as Settled | true | undefined
+        const meta: unknown = tr.getMeta(REFRESH_META)
+        const settled = meta instanceof Map ? (meta as Settled) : undefined
         const pending = new Map<number, Promise<void>>()
         const attempts = new Map<number, number>()
         for (const [oldPos, promise] of value.pending) {
           const { deleted, pos } = mapping.mapResult(oldPos, 1)
-          const rejected =
-            meta instanceof Map ? meta.get(promise) : meta ? false : undefined
+          const rejected = settled?.get(promise)
           if (deleted || rejected) {
             continue
           }
           const count = value.attempts.get(oldPos)!
-          if (rejected == null) {
+          if (meta && !settled) {
+            targets.push([doc.nodeAt(pos)!, pos, 0])
+          } else if (rejected == null) {
             pending.set(pos, promise)
             attempts.set(pos, count)
           } else if (count < MAX_ATTEMPTS) {
@@ -195,47 +197,61 @@ export function createHighlightPlugin({
     view: (view) => {
       const watched = new WeakSet<Promise<void>>()
       let settled: Settled = new Map()
+      let destroyed = false
 
-      const flush = () => {
+      const refresh = () => {
+        if (destroyed) {
+          return
+        }
         const meta = settled
         settled = new Map()
         for (const promise of meta.keys()) {
           watched.delete(promise)
         }
-        if (!view.isDestroyed) {
-          view.dispatch(view.state.tr.setMeta(REFRESH_META, meta))
-        }
+        view.dispatch(view.state.tr.setMeta(REFRESH_META, meta))
       }
 
-      const settle = (promise: Promise<void>, rejected: boolean) => {
+      const settle = (
+        promise: Promise<void>,
+        rejected: boolean,
+        error: unknown,
+      ) => {
+        if (destroyed) {
+          return
+        }
+        if (rejected) {
+          console.error(
+            '[prosemirror-highlight] Error resolving parser:',
+            error,
+          )
+        }
         settled.set(promise, rejected)
         if (settled.size === 1) {
-          view.dom.ownerDocument.defaultView!.requestAnimationFrame(flush)
+          view.dom.ownerDocument.defaultView?.requestAnimationFrame(refresh)
         }
       }
 
-      const check = () => {
+      const watch = () => {
         for (const promise of key.getState(view.state)!.pending.values()) {
           if (watched.has(promise)) {
             continue
           }
           watched.add(promise)
           promise.then(
-            () => settle(promise, false),
-            (error) => {
-              console.error(
-                '[prosemirror-highlight] Error resolving parser:',
-                error,
-              )
-              settle(promise, true)
-            },
+            () => settle(promise, false, undefined),
+            (error: unknown) => settle(promise, true, error),
           )
         }
       }
 
-      check()
+      watch()
 
-      return { update: check }
+      return {
+        update: watch,
+        destroy: () => {
+          destroyed = true
+        },
+      }
     },
     props: {
       decorations(this, state) {

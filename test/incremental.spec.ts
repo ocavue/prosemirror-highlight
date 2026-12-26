@@ -373,10 +373,21 @@ describe('pending parsers', () => {
     ).toEqual(['a', 'b'])
     expect(t.pluginState().attempts).toEqual(
       new Map([
-        [4, 2],
-        [7, 2],
+        [4, 1],
+        [7, 1],
       ]),
     )
+  })
+
+  it('keeps a pending code block after 10 refreshes without promises', () => {
+    const promise = Promise.resolve()
+    const t = setupPending(promise)
+    for (let i = 0; i < 10; i++) {
+      expect(
+        t.apply((tr) => tr.setMeta('prosemirror-highlight-refresh', true)),
+      ).toEqual(['b'])
+    }
+    expect(t.pluginState().pending).toEqual(new Map([[7, promise]]))
   })
 
   it('parses every pending code block again on a refresh with any value', () => {
@@ -563,6 +574,44 @@ describe('view', () => {
     expect(t.calls).toHaveLength(10)
     expect(t.spy).toHaveBeenCalledTimes(1)
     expect(describeDecorations(t.plugin, t.view.state)).toEqual([])
+  })
+
+  it('logs a rejection once after the plugins change', async () => {
+    const promise = Promise.withResolvers<void>()
+    const t = setupView(
+      nodes.doc([nodes.codeBlock('js', 'a')]),
+      () => promise.promise,
+    )
+    const plugins = t.view.state.plugins
+    t.view.updateState(t.view.state.reconfigure({ plugins: [...plugins] }))
+    const dispatch = vi.spyOn(t.view, 'dispatch')
+    promise.reject(new Error('test'))
+    await waitForRefresh()
+
+    expect(t.spy).toHaveBeenCalledTimes(1)
+    expect(dispatch).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not throw when its iframe is removed', async () => {
+    const iframe = document.body.appendChild(document.createElement('iframe'))
+    const promise = Promise.withResolvers<void>()
+    const state = EditorState.create({
+      doc: nodes.doc([nodes.codeBlock('js', 'a')]),
+      plugins: [createHighlightPlugin({ parser: () => promise.promise })],
+    })
+    const view = new EditorView(iframe.contentDocument!.body, { state })
+    const onRejection = vi.fn((event: Event) => event.preventDefault())
+    window.addEventListener('unhandledrejection', onRejection)
+    onTestFinished(() => {
+      window.removeEventListener('unhandledrejection', onRejection)
+    })
+
+    iframe.remove()
+    promise.resolve()
+    await waitForRefresh()
+
+    expect(view.isDestroyed).toBe(false)
+    expect(onRejection).not.toHaveBeenCalled()
   })
 })
 
