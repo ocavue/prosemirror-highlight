@@ -228,7 +228,12 @@ export function createHighlightPlugin({
       }
 
       const check = () => {
-        for (const promise of key.getState(view.state)!.pending.values()) {
+        const pluginState = key.getState(view.state) // FIXME: DO NOT USE XXX!.YYY in this PR. Let's be careful. Same for the defaltVuew!.xxx above.
+        if (!pluginState) {
+          return   // Unexpected.
+        }
+
+        for (const promise of pluginState.pending.values()) {
           if (watched.has(promise)) {
             continue
           }
