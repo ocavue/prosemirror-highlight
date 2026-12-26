@@ -29,6 +29,10 @@ export interface ParserOptions {
  * still loading, you can return a promise that will be resolved when the
  * highlighter is ready.
  *
+ * When the promise resolves, the plugin calls the parser again for the node.
+ * The plugin stops when the promise rejects, or when the parser has returned
+ * a promise 10 times for the node. It starts again when the node changes.
+ *
  * Every decoration must lie inside the node. A node decoration covers the
  * node from `pos` to `pos + size`. Any other decoration starts after `pos`
  * and ends before `pos + size`. An inline decoration must not set both

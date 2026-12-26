@@ -118,7 +118,6 @@ describe('shikiLazyPlugin', () => {
     await expectCalledWith('[prosemirror-highlight] Error resolving parser')
     view.dispatch(view.state.tr.insert(0, nodes.codeBlock('javascript', '1+1')))
     await expect.poll(() => view.dom.outerHTML).toContain('shiki')
-    await expectCalledWith('[prosemirror-highlight] Error parsing code blocks')
 
     const html = formatHTML(view.dom.outerHTML)
 
