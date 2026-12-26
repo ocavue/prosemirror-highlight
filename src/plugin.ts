@@ -157,20 +157,17 @@ export function createHighlightPlugin({
 
         const doc = tr.doc
         const ranges = findChangedRanges(tr)
-        // One step map for each changed range, from left to right. Each one
-        // replaces its range, which removes every decoration in it.
-        // `tr.mapping` keeps some of them. `DecorationSet.map` can return a
-        // wrong position for a step map with several ranges, and for a step
-        // map that replaces the start of a node that an earlier one changed.
-        const mapping = new Mapping(
-          ranges.map((range) => {
-            return new StepMap([
-              range.newFrom,
+        // Replaces every changed range, which removes every decoration in it.
+        // `tr.mapping` keeps some of them.
+        const mapping = new Mapping([
+          new StepMap(
+            ranges.flatMap((range) => [
+              range.oldFrom,
               range.oldTo - range.oldFrom,
               range.newTo - range.newFrom,
-            ])
-          }),
-        )
+            ]),
+          ),
+        ])
         const decorations = value.decorations.map(mapping, doc)
         const targets = ranges.flatMap((range) => {
           return findTargets(doc, range.newFrom, range.newTo)
