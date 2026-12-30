@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.18.3](https://github.com/ocavue/prosemirror-highlight/compare/v0.18.2...v0.18.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* move ProseMirror packages to `dependencies` ([#186](https://github.com/ocavue/prosemirror-highlight/issues/186)) ([6d97d78](https://github.com/ocavue/prosemirror-highlight/commit/6d97d78122b121891074d7f5f21a7ec8462ce0a3))
+* require `prosemirror-view` 1.44.4 ([6a370fa](https://github.com/ocavue/prosemirror-highlight/commit/6a370fab508d5e91cde28968d74696d7e8166227))
+
 ## [0.18.2](https://github.com/ocavue/prosemirror-highlight/compare/v0.18.1...v0.18.2) (2026-12-26)
 
 
