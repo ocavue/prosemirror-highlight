@@ -65,6 +65,12 @@
     "test:install": "playwright install chromium --no-shell",
     "typecheck": "tsc -b"
   },
+  "dependencies": {
+    "prosemirror-model": "^1.19.3",
+    "prosemirror-state": "^1.4.3",
+    "prosemirror-transform": "^1.13.0",
+    "prosemirror-view": "^1.44.4"
+  },
   "peerDependencies": {
     "@lezer/common": "^1.0.0",
     "@lezer/highlight": "^1.0.0",
@@ -73,10 +79,6 @@
     "@types/hast": "^3.0.0",
     "highlight.js": "^11.9.0",
     "lowlight": "^3.1.0",
-    "prosemirror-model": "^1.19.3",
-    "prosemirror-state": "^1.4.3",
-    "prosemirror-transform": "^1.13.0",
-    "prosemirror-view": "^1.44.4",
     "refractor": "^5.0.0",
     "sugar-high": "^2.0.0"
   },
@@ -100,18 +102,6 @@
       "optional": true
     },
     "lowlight": {
-      "optional": true
-    },
-    "prosemirror-model": {
-      "optional": true
-    },
-    "prosemirror-state": {
-      "optional": true
-    },
-    "prosemirror-transform": {
-      "optional": true
-    },
-    "prosemirror-view": {
       "optional": true
     },
     "refractor": {
@@ -141,11 +131,7 @@
     "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "prosemirror-example-setup": "^1.2.4",
-    "prosemirror-model": "^1.25.13",
     "prosemirror-schema-basic": "^1.2.5",
-    "prosemirror-state": "^1.4.4",
-    "prosemirror-transform": "^1.13.0",
-    "prosemirror-view": "^1.44.4",
     "refractor": "^5.0.0",
     "shiki": "^4.7.0",
     "sugar-high": "^2.8.0",
