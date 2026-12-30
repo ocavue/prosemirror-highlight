@@ -66,10 +66,10 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
-    "prosemirror-model": "^1.19.3",
-    "prosemirror-state": "^1.4.3",
-    "prosemirror-transform": "^1.13.0",
-    "prosemirror-view": "^1.44.4"
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-transform": "^1.14.0",
+    "prosemirror-view": "^1.46.0"
   },
   "peerDependencies": {
     "@lezer/common": "^1.0.0",
